@@ -57,10 +57,7 @@ struct ContentView: View {
         case .calendar:
             CalendarPlaceholderView()
         case .tasks:
-            TasksPlaceholderView(
-                taskCount: badgeStore.counts.tasks,
-                onQuickAdd: navigation.presentQuickAdd
-            )
+            TasksSectionView()
         case .notes:
             NotesPlaceholderView(noteCount: badgeStore.counts.notes)
         }

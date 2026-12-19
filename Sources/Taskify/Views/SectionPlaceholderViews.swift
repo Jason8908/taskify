@@ -59,39 +59,6 @@ struct CalendarPlaceholderView: View {
     }
 }
 
-struct TasksPlaceholderView: View {
-    let taskCount: Int
-    let onQuickAdd: () -> Void
-
-    var body: some View {
-        SectionPlaceholderContainer {
-            SectionHeaderView(
-                AppSection.tasks.title,
-                subtitle: "All active tasks",
-                count: taskCount > 0 ? taskCount : nil
-            )
-        } content: {
-            if taskCount == 0 {
-                EmptyStateView(
-                    systemImage: AppSection.tasks.systemImage,
-                    title: "No tasks yet",
-                    message: "Capture anything on your mind with ⌘N or start with a quick task.",
-                    actionTitle: "New Task",
-                    action: onQuickAdd
-                )
-            } else {
-                EmptyStateView(
-                    systemImage: AppSection.tasks.systemImage,
-                    title: taskCount == 1 ? "1 active task" : "\(taskCount) active tasks",
-                    message: "Full task lists, filtering, and inline editing are coming next.",
-                    actionTitle: "New Task",
-                    action: onQuickAdd
-                )
-            }
-        }
-    }
-}
-
 struct NotesPlaceholderView: View {
     let noteCount: Int
 
