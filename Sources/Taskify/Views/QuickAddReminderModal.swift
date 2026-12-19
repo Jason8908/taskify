@@ -13,6 +13,7 @@ struct QuickAddReminderModal: View {
     private let onDismiss: (() -> Void)?
 
     @ViewState private var draft: QuickAddReminderDraft
+    @ViewState private var isDateTimePickerExpanded: Bool
     @ViewState private var resolvedLinkedTaskTitle: String?
     @ViewState private var isSubmitting = false
     @ViewState private var errorMessage: String?
@@ -30,6 +31,7 @@ struct QuickAddReminderModal: View {
         onDismiss: (() -> Void)? = nil
     ) {
         _draft = ViewState(wrappedValue: initialDraft)
+        _isDateTimePickerExpanded = ViewState(wrappedValue: initialDraft.preset == .custom)
         _resolvedLinkedTaskTitle = ViewState(wrappedValue: linkedTaskTitle)
         self.providedLinkedTaskTitle = linkedTaskTitle
         self.referenceDate = referenceDate
@@ -220,13 +222,21 @@ struct QuickAddReminderModal: View {
                         tone: .accent
                     ) {
                         withAnimation(TaskifyTheme.Animation.smooth) {
-                            if preset == .custom && draft.preset != .custom {
-                                draft.customDate = draft.resolvedRemindAt(
-                                    relativeTo: referenceDate,
-                                    calendar: calendar
-                                )
+                            if preset == .custom {
+                                if draft.preset == .custom {
+                                    isDateTimePickerExpanded.toggle()
+                                } else {
+                                    draft.customDate = draft.resolvedRemindAt(
+                                        relativeTo: referenceDate,
+                                        calendar: calendar
+                                    )
+                                    draft.preset = .custom
+                                    isDateTimePickerExpanded = true
+                                }
+                            } else {
+                                draft.preset = preset
+                                isDateTimePickerExpanded = false
                             }
-                            draft.preset = preset
                         }
                     }
                 }
@@ -253,35 +263,15 @@ struct QuickAddReminderModal: View {
     }
 
     private var customDateRow: some View {
-        HStack(alignment: .center, spacing: TaskifyTheme.Spacing.sm) {
-            DatePicker(
-                "Remind at",
-                selection: $draft.customDate,
-                displayedComponents: [.date, .hourAndMinute]
-            )
-            .datePickerStyle(.compact)
-            .labelsHidden()
-
-            HStack(spacing: 5) {
-                Image(systemName: "bell")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .accessibilityHidden(true)
-
-                Text(formattedScheduledPreview)
-                    .font(TaskifyTheme.Typography.monoMeta)
-            }
-            .foregroundStyle(TaskifyTheme.Colors.todayText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .background(
-                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                    .fill(TaskifyTheme.Colors.todayFill)
-            )
-            .lineLimit(1)
-            .fixedSize()
-
-            Spacer(minLength: 0)
-        }
+        TaskifyDateTimePicker(
+            selection: $draft.customDate,
+            isExpanded: $isDateTimePickerExpanded,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            locale: locale,
+            style: .recessed,
+            accessibilityLabel: "Remind at"
+        )
         .padding(.leading, 72)
     }
 
