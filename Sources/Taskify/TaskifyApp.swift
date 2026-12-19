@@ -46,14 +46,25 @@ struct TaskifyApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Task") {
-                    navigation.presentQuickAdd()
+                    withAnimation(TaskifyTheme.Animation.modal) {
+                        navigation.presentQuickAdd()
+                    }
                 }
                 .keyboardShortcut("n", modifiers: .command)
 
                 Button("New Reminder") {
-                    navigation.presentQuickAddReminder()
+                    withAnimation(TaskifyTheme.Animation.modal) {
+                        navigation.presentQuickAddReminder()
+                    }
                 }
                 .keyboardShortcut("r", modifiers: [.shift, .command])
+
+                Button("New Note") {
+                    withAnimation(TaskifyTheme.Animation.smooth) {
+                        navigation.requestNewNote()
+                    }
+                }
+                .keyboardShortcut("n", modifiers: [.shift, .command])
             }
 
             CommandGroup(after: .sidebar) {
@@ -68,10 +79,49 @@ struct TaskifyApp: App {
             CommandMenu("Navigate") {
                 ForEach(AppSection.allCases) { section in
                     Button(section.title) {
-                        navigation.select(section)
+                        withAnimation(TaskifyTheme.Animation.quick) {
+                            navigation.select(section)
+                        }
                     }
                     .keyboardShortcut(section.keyEquivalent, modifiers: .command)
                 }
+
+                Divider()
+
+                Button("Previous Month") {
+                    navigation.requestCalendarNavigation(.previousMonth)
+                }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!navigation.canNavigateCalendar)
+
+                Button("Next Month") {
+                    navigation.requestCalendarNavigation(.nextMonth)
+                }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!navigation.canNavigateCalendar)
+
+                Button("Jump to Today") {
+                    navigation.requestCalendarNavigation(.jumpToToday)
+                }
+                .keyboardShortcut("t", modifiers: .command)
+                .disabled(!navigation.canNavigateCalendar)
+
+                Divider()
+
+                Button("Search Notes") {
+                    navigation.requestFocusNotesSearch()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(!navigation.canFocusNotesSearch)
+            }
+
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") {
+                    withAnimation(TaskifyTheme.Animation.modal) {
+                        navigation.toggleKeyboardShortcuts()
+                    }
+                }
+                .keyboardShortcut("/", modifiers: .command)
             }
         }
     }
