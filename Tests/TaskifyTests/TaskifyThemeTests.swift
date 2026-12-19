@@ -113,6 +113,12 @@ struct TaskifyThemeTests {
                 for: appearance
             )
             expectColor(
+                TaskifyTheme.Colors.NS.calendarBorder,
+                hex: isDark ? 0x8394F2 : 0x5B6EE1,
+                alpha: isDark ? 0.36 : 0.28,
+                for: appearance
+            )
+            expectColor(
                 TaskifyTheme.Colors.NS.tasksFill,
                 hex: isDark ? 0x67A1F2 : 0x3B7DDD,
                 alpha: isDark ? 0.15 : 0.11,
@@ -189,6 +195,7 @@ struct TaskifyThemeTests {
             (TaskifyTheme.Colors.today, TaskifyTheme.Colors.NS.today),
             (TaskifyTheme.Colors.todayText, TaskifyTheme.Colors.NS.todayText),
             (TaskifyTheme.Colors.calendar, TaskifyTheme.Colors.NS.calendar),
+            (TaskifyTheme.Colors.calendarBorder, TaskifyTheme.Colors.NS.calendarBorder),
             (TaskifyTheme.Colors.tasks, TaskifyTheme.Colors.NS.tasks),
             (TaskifyTheme.Colors.notes, TaskifyTheme.Colors.NS.notes),
             (TaskifyTheme.Colors.notesHoverFill, TaskifyTheme.Colors.NS.notesHoverFill),
@@ -283,6 +290,7 @@ struct TaskifyThemeTests {
         #expect(TaskifyTheme.Layout.noteReadableMeasure < TaskifyTheme.Layout.contentMaxWidth)
         #expect(TaskifyTheme.Layout.noteListColumnWidth > 0)
         #expect(TaskifyTheme.Layout.noteListColumnWidth == 272)
+        #expect(TaskifyTheme.Layout.calendarAgendaWidth == 316)
         #expect(TaskifyTheme.Layout.noteEditorHorizontalPadding == 36)
         #expect(TaskifyTheme.Layout.noteEditorVerticalPadding == 28)
         #expect(TaskifyTheme.Tracking.tight < TaskifyTheme.Tracking.snug)

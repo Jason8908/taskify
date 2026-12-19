@@ -259,6 +259,10 @@ enum TaskifyTheme {
                 light: Palette.indigoLight.withAlpha(0.11),
                 dark: Palette.indigoDark.withAlpha(0.15)
             )
+            static let calendarBorder = Palette.adaptiveNSColor(
+                light: Palette.indigoLight.withAlpha(0.28),
+                dark: Palette.indigoDark.withAlpha(0.36)
+            )
 
             static let tasks = Palette.adaptiveNSColor(
                 light: Palette.slateBlueLight,
@@ -378,6 +382,7 @@ enum TaskifyTheme {
 
         static let calendar = Color(nsColor: NS.calendar)
         static let calendarFill = Color(nsColor: NS.calendarFill)
+        static let calendarBorder = Color(nsColor: NS.calendarBorder)
 
         static let tasks = Color(nsColor: NS.tasks)
         static let tasksFill = Color(nsColor: NS.tasksFill)
@@ -519,6 +524,7 @@ enum TaskifyTheme {
         static let contentHorizontalPadding: CGFloat = 32
         static let contentVerticalPadding: CGFloat = 24
         static let noteListColumnWidth: CGFloat = 272
+        static let calendarAgendaWidth: CGFloat = 316
         static let noteReadableMeasure: CGFloat = 640
         static let noteEditorHorizontalPadding: CGFloat = 36
         static let noteEditorVerticalPadding: CGFloat = 28

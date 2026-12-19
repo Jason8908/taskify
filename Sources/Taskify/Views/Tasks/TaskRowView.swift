@@ -3,6 +3,7 @@ import SwiftUI
 struct TaskRowView: View {
     let task: TaskItem
     let isSelected: Bool
+    var showsDueDate: Bool = true
     var referenceDate: Date = Date()
     var calendar: Calendar = .current
     var locale: Locale = .autoupdatingCurrent
@@ -29,12 +30,12 @@ struct TaskRowView: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if task.priority != .none || task.dueAt != nil {
+            if task.priority != .none || (showsDueDate && task.dueAt != nil) {
                 HStack(spacing: TaskifyTheme.Spacing.xs) {
                     TaskPriorityIndicator(priority: task.priority)
                         .opacity(isDone ? 0.45 : 1.0)
 
-                    if let dueAt = task.dueAt {
+                    if showsDueDate, let dueAt = task.dueAt {
                         DueDatePill(
                             date: dueAt,
                             isCompleted: isDone,

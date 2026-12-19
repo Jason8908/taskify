@@ -127,7 +127,7 @@ struct DefaultSectionDetailView: View {
         case .today:
             TodaySectionView()
         case .calendar:
-            CalendarPlaceholderView()
+            CalendarSectionView()
         case .tasks:
             TasksSectionView()
         case .notes:

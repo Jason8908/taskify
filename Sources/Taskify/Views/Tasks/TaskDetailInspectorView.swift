@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TaskDetailInspectorView: View {
     let task: TaskItem
+    var backTitle: String? = nil
     var referenceDate: Date = Date()
     var calendar: Calendar = .current
     let onUpdateTitle: (String, UUID) -> Void
@@ -23,6 +24,7 @@ struct TaskDetailInspectorView: View {
     @ViewState private var isShowingCustomDatePicker = false
     @ViewState private var customPickerDraftDate: Date
     @ViewState private var suppressFlushOnDisappear = false
+    @ViewState private var isBackHovered = false
     @ViewState private var isCloseHovered = false
     @ViewState private var isDeleteHovered = false
     @FocusState private var focusedField: Field?
@@ -34,6 +36,7 @@ struct TaskDetailInspectorView: View {
 
     init(
         task: TaskItem,
+        backTitle: String? = nil,
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
         onUpdateTitle: @escaping (String, UUID) -> Void,
@@ -46,6 +49,7 @@ struct TaskDetailInspectorView: View {
         onClose: @escaping () -> Void
     ) {
         self.task = task
+        self.backTitle = backTitle
         self.referenceDate = referenceDate
         self.calendar = calendar
         self.onUpdateTitle = onUpdateTitle
@@ -159,9 +163,49 @@ struct TaskDetailInspectorView: View {
 
     private var headerBar: some View {
         HStack(spacing: TaskifyTheme.Spacing.xs) {
-            TaskStatusBadge(status: task.status)
+            if let backTitle, !backTitle.isEmpty {
+                Button {
+                    flushPendingEdits(for: editingTaskId, restoreBlankTitle: true)
+                    onClose()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(backTitle)
+                            .font(TaskifyTheme.Typography.callout.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(
+                        isBackHovered
+                            ? TaskifyTheme.Colors.textPrimary
+                            : TaskifyTheme.Colors.textSecondary
+                    )
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                            .fill(isBackHovered ? TaskifyTheme.Colors.hoverFill : .clear)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    withAnimation(TaskifyTheme.Animation.quick) {
+                        isBackHovered = hovering
+                    }
+                }
+                .offset(x: -7)
+                .help("Back to \(backTitle) (Esc)")
+                .accessibilityLabel("Back to \(backTitle)")
 
-            Spacer(minLength: TaskifyTheme.Spacing.xs)
+                Spacer(minLength: TaskifyTheme.Spacing.xs)
+
+                TaskStatusBadge(status: task.status)
+            } else {
+                TaskStatusBadge(status: task.status)
+
+                Spacer(minLength: TaskifyTheme.Spacing.xs)
+            }
 
             Button {
                 flushPendingEdits(for: editingTaskId, restoreBlankTitle: true)
