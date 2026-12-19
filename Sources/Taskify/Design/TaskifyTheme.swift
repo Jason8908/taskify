@@ -277,6 +277,14 @@ enum TaskifyTheme {
                 light: Palette.sageLight.withAlpha(0.12),
                 dark: Palette.sageDark.withAlpha(0.15)
             )
+            static let notesHoverFill = Palette.adaptiveNSColor(
+                light: Palette.sageLight.withAlpha(0.18),
+                dark: Palette.sageDark.withAlpha(0.22)
+            )
+            static let notesBorder = Palette.adaptiveNSColor(
+                light: Palette.sageLight.withAlpha(0.28),
+                dark: Palette.sageDark.withAlpha(0.34)
+            )
 
             // Urgency & statuses
             static let overdue = Palette.adaptiveNSColor(
@@ -376,6 +384,8 @@ enum TaskifyTheme {
 
         static let notes = Color(nsColor: NS.notes)
         static let notesFill = Color(nsColor: NS.notesFill)
+        static let notesHoverFill = Color(nsColor: NS.notesHoverFill)
+        static let notesBorder = Color(nsColor: NS.notesBorder)
 
         // Urgency & statuses
         static let overdue = Color(nsColor: NS.overdue)
@@ -420,6 +430,10 @@ enum TaskifyTheme {
         static let noteTitle = Font.system(size: 26, weight: .semibold, design: .serif)
         static let editorialTitle = Font.system(size: 21, weight: .semibold, design: .serif)
         static let noteRowTitle = Font.system(size: 14, weight: .medium, design: .serif)
+        static let noteBodyFontSize: CGFloat = 14.5
+        static let noteBodyLineHeightMultiplier: CGFloat = 1.55
+        static let noteBodyLineSpacing: CGFloat = 5.5
+        static let noteBody = Font.system(size: noteBodyFontSize, weight: .regular, design: .default)
 
         // Precision monospaced & tabular numerals
         static let numericCaption = Font.system(size: 11.5, weight: .medium, design: .default).monospacedDigit()
@@ -504,6 +518,10 @@ enum TaskifyTheme {
         static let contentMaxWidth: CGFloat = 760
         static let contentHorizontalPadding: CGFloat = 32
         static let contentVerticalPadding: CGFloat = 24
+        static let noteListColumnWidth: CGFloat = 272
+        static let noteReadableMeasure: CGFloat = 640
+        static let noteEditorHorizontalPadding: CGFloat = 36
+        static let noteEditorVerticalPadding: CGFloat = 28
         static let quickAddWidth: CGFloat = 540
     }
 

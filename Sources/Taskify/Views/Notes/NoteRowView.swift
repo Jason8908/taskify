@@ -20,6 +20,16 @@ enum NoteTextFormatting {
         return collapsed.isEmpty ? nil : collapsed
     }
 
+    static func wordCount(for body: String) -> Int {
+        body.split(whereSeparator: \.isWhitespace).count
+    }
+
+    static func wordCountLabel(for body: String) -> String? {
+        let count = wordCount(for: body)
+        guard count > 0 else { return nil }
+        return count == 1 ? "1 word" : "\(count) words"
+    }
+
     static func relativeTimestamp(
         for date: Date,
         relativeTo referenceDate: Date = Date(),

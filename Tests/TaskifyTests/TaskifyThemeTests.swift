@@ -125,6 +125,18 @@ struct TaskifyThemeTests {
                 for: appearance
             )
             expectColor(
+                TaskifyTheme.Colors.NS.notesHoverFill,
+                hex: isDark ? 0x6EB090 : 0x4D8B6F,
+                alpha: isDark ? 0.22 : 0.18,
+                for: appearance
+            )
+            expectColor(
+                TaskifyTheme.Colors.NS.notesBorder,
+                hex: isDark ? 0x6EB090 : 0x4D8B6F,
+                alpha: isDark ? 0.34 : 0.28,
+                for: appearance
+            )
+            expectColor(
                 TaskifyTheme.Colors.NS.overdueFill,
                 hex: isDark ? 0xEF6E66 : 0xD94B43,
                 alpha: isDark ? 0.15 : 0.11,
@@ -179,6 +191,8 @@ struct TaskifyThemeTests {
             (TaskifyTheme.Colors.calendar, TaskifyTheme.Colors.NS.calendar),
             (TaskifyTheme.Colors.tasks, TaskifyTheme.Colors.NS.tasks),
             (TaskifyTheme.Colors.notes, TaskifyTheme.Colors.NS.notes),
+            (TaskifyTheme.Colors.notesHoverFill, TaskifyTheme.Colors.NS.notesHoverFill),
+            (TaskifyTheme.Colors.notesBorder, TaskifyTheme.Colors.NS.notesBorder),
             (TaskifyTheme.Colors.overdue, TaskifyTheme.Colors.NS.overdue),
             (TaskifyTheme.Colors.done, TaskifyTheme.Colors.NS.done),
             (TaskifyTheme.Colors.doneCheckmark, TaskifyTheme.Colors.NS.doneCheckmark),
@@ -227,6 +241,7 @@ struct TaskifyThemeTests {
             TaskifyTheme.Typography.noteTitle,
             TaskifyTheme.Typography.editorialTitle,
             TaskifyTheme.Typography.noteRowTitle,
+            TaskifyTheme.Typography.noteBody,
         ]
         let precisionFonts = [
             TaskifyTheme.Typography.numericCaption,
@@ -235,8 +250,11 @@ struct TaskifyThemeTests {
             TaskifyTheme.Typography.keycap,
         ]
         #expect(interfaceFonts.count == 7)
-        #expect(editorialFonts.count == 3)
+        #expect(editorialFonts.count == 4)
         #expect(precisionFonts.count == 4)
+        #expect(TaskifyTheme.Typography.noteBodyFontSize == 14.5)
+        #expect(TaskifyTheme.Typography.noteBodyLineHeightMultiplier == 1.55)
+        #expect(TaskifyTheme.Typography.noteBodyLineSpacing > 0)
 
         let spacing = [
             TaskifyTheme.Spacing.xxs,
@@ -261,6 +279,12 @@ struct TaskifyThemeTests {
         #expect(TaskifyTheme.Layout.sidebarMinWidth < TaskifyTheme.Layout.sidebarIdealWidth)
         #expect(TaskifyTheme.Layout.sidebarIdealWidth < TaskifyTheme.Layout.sidebarMaxWidth)
         #expect(TaskifyTheme.Layout.windowMinWidth < TaskifyTheme.Layout.defaultWindowWidth)
+        #expect(TaskifyTheme.Layout.noteReadableMeasure == 640)
+        #expect(TaskifyTheme.Layout.noteReadableMeasure < TaskifyTheme.Layout.contentMaxWidth)
+        #expect(TaskifyTheme.Layout.noteListColumnWidth > 0)
+        #expect(TaskifyTheme.Layout.noteListColumnWidth == 272)
+        #expect(TaskifyTheme.Layout.noteEditorHorizontalPadding == 36)
+        #expect(TaskifyTheme.Layout.noteEditorVerticalPadding == 28)
         #expect(TaskifyTheme.Tracking.tight < TaskifyTheme.Tracking.snug)
         #expect(TaskifyTheme.Tracking.snug < TaskifyTheme.Tracking.normal)
         #expect(TaskifyTheme.Tracking.normal < TaskifyTheme.Tracking.eyebrow)
