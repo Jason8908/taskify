@@ -5,6 +5,8 @@ import SwiftUI
 struct TaskifyApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     private let database: AppDatabase
+    @ViewState private var navigation = AppNavigationState()
+    @ViewState private var badgeStore = SidebarBadgeStore()
 
     init() {
         do {
@@ -16,8 +18,36 @@ struct TaskifyApp: App {
 
     var body: some Scene {
         WindowGroup("Taskify") {
-            ContentView()
+            ContentView(navigation: navigation, badgeStore: badgeStore)
                 .environment(\.appDatabase, database)
+                .onAppear {
+                    badgeStore.startObserving(database: database)
+                }
+                .onDisappear {
+                    badgeStore.stopObserving()
+                }
+        }
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(
+            width: TaskifyTheme.Layout.defaultWindowWidth,
+            height: TaskifyTheme.Layout.defaultWindowHeight
+        )
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Task") {
+                    navigation.presentQuickAdd()
+                }
+                .keyboardShortcut("n", modifiers: .command)
+            }
+
+            CommandMenu("Navigate") {
+                ForEach(AppSection.allCases) { section in
+                    Button(section.title) {
+                        navigation.select(section)
+                    }
+                    .keyboardShortcut(section.keyEquivalent, modifiers: .command)
+                }
+            }
         }
     }
 }
