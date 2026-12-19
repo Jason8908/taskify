@@ -56,6 +56,7 @@ struct CalendarView: View {
     var onRequestNewReminder: ((Date?) -> Void)?
 
     @Environment(\.taskifyModalPresented) private var isModalPresented
+    @ViewState private var showsAgenda: Bool
     @FocusState private var isQuickAddFocused: Bool
 
     init(
@@ -64,6 +65,7 @@ struct CalendarView: View {
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = .autoupdatingCurrent,
+        initiallyShowsAgenda: Bool = true,
         onRequestNewReminder: ((Date?) -> Void)? = nil
     ) {
         self.viewModel = viewModel
@@ -72,38 +74,86 @@ struct CalendarView: View {
         self.calendar = calendar
         self.locale = locale
         self.onRequestNewReminder = onRequestNewReminder
+        _showsAgenda = ViewState(wrappedValue: initiallyShowsAgenda)
     }
 
     var body: some View {
         GeometryReader { proxy in
-            let trailingWidth = resolvedTrailingWidth(for: proxy.size.width)
+            let hasSelectedTask = viewModel.selectedTask != nil
+            let paneMode = CalendarPaneLayout.resolve(
+                canvasSize: proxy.size,
+                showsAgenda: showsAgenda,
+                hasSelectedTask: hasSelectedTask
+            )
+            let usesStackedChrome = CalendarPaneLayout.usesStackedPresentation(
+                forCanvasWidth: proxy.size.width
+            )
 
-            HStack(spacing: 0) {
-                CalendarMonthGridView(
-                    viewModel: viewModel,
-                    referenceDate: referenceDate,
-                    calendar: calendar,
-                    locale: locale
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                switch paneMode {
+                case .gridOnly:
+                    monthGridView(
+                        isAgendaVisible: false,
+                        isStackedLayout: false,
+                        usesStackedToggleIcon: usesStackedChrome
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                TaskifyHairline(.vertical)
+                case .sideBySide(let trailingWidth):
+                    HStack(spacing: 0) {
+                        monthGridView(
+                            isAgendaVisible: true,
+                            isStackedLayout: false,
+                            usesStackedToggleIcon: false
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                trailingPane
-                    .frame(width: trailingWidth)
-                    .frame(maxHeight: .infinity)
-                    .background(TaskifyTheme.Colors.inspector)
+                        TaskifyHairline(.vertical)
+
+                        detailPane(isStacked: false)
+                            .frame(width: trailingWidth)
+                            .frame(maxHeight: .infinity)
+                            .background(TaskifyTheme.Colors.inspector)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+
+                case .stacked(let bottomHeight):
+                    VStack(spacing: 0) {
+                        monthGridView(
+                            isAgendaVisible: true,
+                            isStackedLayout: true,
+                            usesStackedToggleIcon: true
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        TaskifyHairline(.horizontal)
+
+                        detailPane(isStacked: true)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: bottomHeight)
+                            .background(TaskifyTheme.Colors.inspector)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
         .animation(TaskifyTheme.Animation.smooth, value: viewModel.selectedTask != nil)
+        .animation(TaskifyTheme.Animation.smooth, value: showsAgenda)
         .onAppear {
             handlePendingCalendarNavigationIfNeeded()
         }
         .onChange(of: navigation?.pendingCalendarNavigation) { _, _ in
             handlePendingCalendarNavigationIfNeeded()
+        }
+        .onChange(of: viewModel.selectedTaskId) { _, newTaskId in
+            if newTaskId != nil, !showsAgenda {
+                withAnimation(TaskifyTheme.Animation.smooth) {
+                    showsAgenda = true
+                }
+            }
         }
         .onKeyPress(.escape) {
             guard !isModalPresented else { return .ignored }
@@ -118,6 +168,34 @@ struct CalendarView: View {
                 return .handled
             }
             return .ignored
+        }
+    }
+
+    private func monthGridView(
+        isAgendaVisible: Bool,
+        isStackedLayout: Bool,
+        usesStackedToggleIcon: Bool
+    ) -> some View {
+        CalendarMonthGridView(
+            viewModel: viewModel,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            locale: locale,
+            isAgendaVisible: isAgendaVisible,
+            isStackedLayout: isStackedLayout,
+            usesStackedToggleIcon: usesStackedToggleIcon,
+            onToggleAgenda: toggleAgenda
+        )
+    }
+
+    private func toggleAgenda() {
+        withAnimation(TaskifyTheme.Animation.smooth) {
+            if showsAgenda || viewModel.selectedTask != nil {
+                viewModel.clearSelection()
+                showsAgenda = false
+            } else {
+                showsAgenda = true
+            }
         }
     }
 
@@ -140,7 +218,7 @@ struct CalendarView: View {
     }
 
     @ViewBuilder
-    private var trailingPane: some View {
+    private func detailPane(isStacked: Bool) -> some View {
         if let selectedTask = viewModel.selectedTask {
             TaskDetailInspectorView(
                 task: selectedTask,
@@ -189,7 +267,7 @@ struct CalendarView: View {
                     }
                 }
             )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
+            .transition(.opacity.combined(with: .move(edge: isStacked ? .bottom : .trailing)))
         } else {
             CalendarDayAgendaView(
                 viewModel: viewModel,
@@ -197,15 +275,10 @@ struct CalendarView: View {
                 calendar: calendar,
                 locale: locale,
                 isQuickAddFocused: $isQuickAddFocused,
+                isStacked: isStacked,
                 onRequestNewReminder: onRequestNewReminder
             )
             .transition(.opacity)
         }
-    }
-
-    private func resolvedTrailingWidth(for totalWidth: CGFloat) -> CGFloat {
-        let preferred = TaskifyTheme.Layout.calendarAgendaWidth
-        guard totalWidth > 0 else { return preferred }
-        return min(preferred, max(254, totalWidth * 0.42))
     }
 }

@@ -514,13 +514,14 @@ enum TaskifyTheme {
         static let workspaceCanvasInset: CGFloat = 8
         static let windowMinWidth: CGFloat = 800
         static let windowMinHeight: CGFloat = 500
-        static let defaultWindowWidth: CGFloat = 1040
-        static let defaultWindowHeight: CGFloat = 680
+        static let defaultWindowWidth: CGFloat = 1240
+        static let defaultWindowHeight: CGFloat = 740
         static let contentMaxWidth: CGFloat = 760
         static let contentHorizontalPadding: CGFloat = 32
         static let contentVerticalPadding: CGFloat = 24
         static let noteListColumnWidth: CGFloat = 272
-        static let calendarAgendaWidth: CGFloat = 316
+        static let calendarAgendaWidth: CGFloat = 272
+        static let calendarSideBySideMinWidth: CGFloat = 880
         static let noteReadableMeasure: CGFloat = 640
         static let noteEditorHorizontalPadding: CGFloat = 36
         static let noteEditorVerticalPadding: CGFloat = 28

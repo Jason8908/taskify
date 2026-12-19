@@ -6,11 +6,16 @@ struct CalendarMonthGridView: View {
     let referenceDate: Date
     let calendar: Calendar
     let locale: Locale
+    var isAgendaVisible: Bool = true
+    var isStackedLayout: Bool = false
+    var usesStackedToggleIcon: Bool = false
+    var onToggleAgenda: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @ViewState private var isTodayHovered = false
     @ViewState private var isPrevHovered = false
     @ViewState private var isNextHovered = false
+    @ViewState private var isAgendaToggleHovered = false
 
     private var grid: CalendarMonthGrid {
         viewModel.monthGrid(locale: locale)
@@ -46,20 +51,20 @@ struct CalendarMonthGridView: View {
 
     private var headerBar: some View {
         GeometryReader { proxy in
-            let isCompact = proxy.size.width < 390
+            let isCompact = proxy.size.width < 420
 
             HStack(alignment: .center, spacing: TaskifyTheme.Spacing.sm) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(viewModel.formattedMonthTitle(locale: locale))
                         .font(
-                            isCompact
-                                ? Font.system(size: 19, weight: .semibold, design: .default)
+                            isCompact || isStackedLayout
+                                ? Font.system(size: 20, weight: .semibold, design: .default)
                                 : TaskifyTheme.Typography.pageTitle
                         )
                         .tracking(TaskifyTheme.Tracking.tight)
                         .foregroundStyle(TaskifyTheme.Colors.textPrimary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                        .minimumScaleFactor(0.84)
 
                     Text(viewModel.formattedMonthSummary())
                         .font(TaskifyTheme.Typography.monoMeta)
@@ -73,13 +78,16 @@ struct CalendarMonthGridView: View {
                 HStack(spacing: isCompact ? 6 : TaskifyTheme.Spacing.xs) {
                     todayButton
                     monthStepper
+                    if let onToggleAgenda {
+                        agendaToggleButton(action: onToggleAgenda)
+                    }
                 }
                 .fixedSize()
             }
-            .padding(.horizontal, isCompact ? 14 : 22)
+            .padding(.horizontal, isCompact ? 16 : 22)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
         }
-        .frame(height: 72)
+        .frame(height: isStackedLayout ? 58 : 72)
     }
 
     private var todayButton: some View {
@@ -239,6 +247,76 @@ struct CalendarMonthGridView: View {
         )
     }
 
+    private func agendaToggleButton(action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+        let symbolName = usesStackedToggleIcon ? "dock.rectangle" : "sidebar.trailing"
+        let title = isAgendaVisible ? "Hide Day Agenda" : "Show Day Agenda"
+
+        return Button(action: action) {
+            Image(systemName: symbolName)
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(agendaToggleForeground)
+                .frame(width: 28, height: 26)
+                .background(
+                    shape
+                        .fill(agendaToggleBackground)
+                )
+                .overlay(
+                    shape
+                        .strokeBorder(agendaToggleBorder, lineWidth: 1)
+                )
+                .taskifyTopRim(cornerRadius: TaskifyTheme.Radius.small)
+                .shadow(
+                    color: isAgendaVisible
+                        ? .clear
+                        : TaskifyTheme.Elevation.subtle.color(for: colorScheme),
+                    radius: 1,
+                    y: 0.75
+                )
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isAgendaToggleHovered = hovering
+            }
+        }
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(isAgendaVisible ? "Shown" : "Hidden")
+    }
+
+    private var agendaToggleForeground: Color {
+        if isAgendaVisible {
+            return TaskifyTheme.Colors.calendar
+        }
+        return isAgendaToggleHovered
+            ? TaskifyTheme.Colors.textPrimary
+            : TaskifyTheme.Colors.textSecondary
+    }
+
+    private var agendaToggleBackground: Color {
+        if isAgendaVisible {
+            return isAgendaToggleHovered
+                ? TaskifyTheme.Colors.calendarFill
+                : TaskifyTheme.Colors.calendarFill.opacity(0.68)
+        }
+        return isAgendaToggleHovered
+            ? TaskifyTheme.Colors.hoverFill
+            : TaskifyTheme.Colors.elevatedSurface
+    }
+
+    private var agendaToggleBorder: Color {
+        if isAgendaVisible {
+            return isAgendaToggleHovered
+                ? TaskifyTheme.Colors.calendar.opacity(0.45)
+                : TaskifyTheme.Colors.calendarBorder
+        }
+        return colorScheme == .dark
+            ? TaskifyTheme.Colors.subtleBorder
+            : TaskifyTheme.Colors.hairline
+    }
+
     // MARK: - Weekday Header Row
 
     private func weekdayHeaderRow(symbols: [String]) -> some View {
@@ -249,7 +327,7 @@ struct CalendarMonthGridView: View {
                     .tracking(TaskifyTheme.Tracking.eyebrow)
                     .foregroundStyle(TaskifyTheme.Colors.textTertiary)
                     .lineLimit(1)
-                    .padding(.leading, 7.5)
+                    .padding(.leading, 8.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 if index < symbols.count - 1 {
@@ -258,7 +336,7 @@ struct CalendarMonthGridView: View {
                 }
             }
         }
-        .frame(height: 28)
+        .frame(height: isStackedLayout ? 26 : 28)
         .background(TaskifyTheme.Colors.canvas)
     }
 

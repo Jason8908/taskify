@@ -28,6 +28,14 @@ struct CalendarDayCellView: View {
         }
     }
 
+    private struct CellEntryLayout {
+        let visibleChips: [CellEntry]
+        let footerOverflowCount: Int
+        let inlineOverflowCount: Int
+        let usesInlineDots: Bool
+        let usesFooterDots: Bool
+    }
+
     private var orderedEntries: [CellEntry] {
         let unfinished = summary.tasks
             .filter { $0.status != .done }
@@ -40,46 +48,131 @@ struct CalendarDayCellView: View {
     }
 
     private var isCompactWidth: Bool {
-        cellSize.width < 56
+        cellSize.width < 60
     }
 
-    /// Computes how many chips fit cleanly without vertical clipping or bottom crowding at any grid height.
-    private var chipLayout: (visible: [CellEntry], overflowCount: Int) {
+    private var isCompactHeight: Bool {
+        cellSize.height < 76
+    }
+
+    private var verticalPadding: CGFloat {
+        isCompactHeight ? 3.5 : 6
+    }
+
+    private var headerSpacing: CGFloat {
+        isCompactHeight ? 2.5 : 5
+    }
+
+    private var horizontalPadding: CGFloat {
+        5.5
+    }
+
+    /// Computes how many chips fit cleanly without vertical clipping or bottom crowding at any cell size.
+    private var entryLayout: CellEntryLayout {
         let entries = orderedEntries
-        guard !entries.isEmpty else { return ([], 0) }
-
-        let overhead: CGFloat = 39 // top 5 + numeral row 20 + gap 5 + bottom breathing room 9
-        let available = max(0, cellSize.height - overhead)
-        let chipStep: CGFloat = 20.5 // 18pt chip + 2.5pt spacing
-        let overflowRowHeight: CGFloat = 16
-
-        let maxWithoutOverflow = min(3, max(0, Int(floor((available + 2.5) / chipStep))))
-        if entries.count <= maxWithoutOverflow {
-            return (entries, 0)
+        guard !entries.isEmpty else {
+            return CellEntryLayout(
+                visibleChips: [],
+                footerOverflowCount: 0,
+                inlineOverflowCount: 0,
+                usesInlineDots: false,
+                usesFooterDots: false
+            )
         }
 
-        let maxWithOverflow = min(3, max(0, Int(floor((available - overflowRowHeight) / chipStep))))
-        let shown = Array(entries.prefix(maxWithOverflow))
-        return (shown, entries.count - shown.count)
+        let headerRowHeight: CGFloat = 20
+        let bottomBreath: CGFloat = isCompactHeight ? 2 : 6
+        let overhead = verticalPadding + headerRowHeight + headerSpacing + verticalPadding + bottomBreath
+        let available = max(0, cellSize.height - overhead)
+
+        // When cells are too narrow for text chips, show compact semantic dots.
+        if isCompactWidth {
+            if available >= 14 {
+                return CellEntryLayout(
+                    visibleChips: [],
+                    footerOverflowCount: 0,
+                    inlineOverflowCount: 0,
+                    usesInlineDots: false,
+                    usesFooterDots: true
+                )
+            }
+            return CellEntryLayout(
+                visibleChips: [],
+                footerOverflowCount: 0,
+                inlineOverflowCount: 0,
+                usesInlineDots: true,
+                usesFooterDots: false
+            )
+        }
+
+        let chipHeight: CGFloat = 18
+        let chipGap: CGFloat = 2.5
+        let chipStep = chipHeight + chipGap
+        let overflowRowHeight: CGFloat = 15
+        let maxChipCap = cellSize.height >= 136 ? 4 : 3
+
+        // Not enough vertical space for even a single chip below the numeral -> inline dots in header row.
+        if available < chipHeight {
+            return CellEntryLayout(
+                visibleChips: [],
+                footerOverflowCount: 0,
+                inlineOverflowCount: 0,
+                usesInlineDots: true,
+                usesFooterDots: false
+            )
+        }
+
+        let maxWithoutOverflow = min(maxChipCap, max(0, Int(floor((available + chipGap) / chipStep))))
+        if entries.count <= maxWithoutOverflow {
+            return CellEntryLayout(
+                visibleChips: entries,
+                footerOverflowCount: 0,
+                inlineOverflowCount: 0,
+                usesInlineDots: false,
+                usesFooterDots: false
+            )
+        }
+
+        let maxWithOverflow = min(maxChipCap, max(0, Int(floor((available - overflowRowHeight) / chipStep))))
+        if maxWithOverflow >= 1 {
+            let shown = Array(entries.prefix(maxWithOverflow))
+            return CellEntryLayout(
+                visibleChips: shown,
+                footerOverflowCount: entries.count - shown.count,
+                inlineOverflowCount: 0,
+                usesInlineDots: false,
+                usesFooterDots: false
+            )
+        }
+
+        // Room for 1 chip cleanly, but not a separate "+N more" row below -> show 1 chip + inline "+N" in header.
+        let shown = Array(entries.prefix(1))
+        return CellEntryLayout(
+            visibleChips: shown,
+            footerOverflowCount: 0,
+            inlineOverflowCount: max(0, entries.count - shown.count),
+            usesInlineDots: false,
+            usesFooterDots: false
+        )
     }
 
     var body: some View {
-        let layout = chipLayout
+        let layout = entryLayout
 
         Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 5) {
-                dayHeaderRow
+            VStack(alignment: .leading, spacing: headerSpacing) {
+                dayHeaderRow(layout: layout)
 
-                if isCompactWidth {
+                if layout.usesFooterDots {
                     compactEntryDots
-                } else if !layout.visible.isEmpty || layout.overflowCount > 0 {
+                } else if !layout.visibleChips.isEmpty || layout.footerOverflowCount > 0 {
                     VStack(alignment: .leading, spacing: 2.5) {
-                        ForEach(layout.visible) { entry in
+                        ForEach(layout.visibleChips) { entry in
                             chipView(for: entry)
                         }
 
-                        if layout.overflowCount > 0 {
-                            Text(overflowLabel(count: layout.overflowCount))
+                        if layout.footerOverflowCount > 0 {
+                            Text(overflowLabel(count: layout.footerOverflowCount))
                                 .font(TaskifyTheme.Typography.monoMeta)
                                 .foregroundStyle(
                                     cell.isInDisplayedMonth
@@ -88,7 +181,7 @@ struct CalendarDayCellView: View {
                                 )
                                 .lineLimit(1)
                                 .padding(.leading, 3)
-                                .padding(.top, 1)
+                                .padding(.top, 0.5)
                         }
                     }
                     .opacity(cell.isInDisplayedMonth ? 1.0 : 0.60)
@@ -96,9 +189,9 @@ struct CalendarDayCellView: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(.top, 5)
-            .padding(.bottom, 5)
-            .padding(.horizontal, 4.5)
+            .padding(.top, verticalPadding)
+            .padding(.bottom, verticalPadding)
+            .padding(.horizontal, horizontalPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(cellBackground)
             .overlay(selectionFrame)
@@ -127,21 +220,21 @@ struct CalendarDayCellView: View {
 
     // MARK: - Day Numeral Header
 
-    private var dayHeaderRow: some View {
-        HStack(spacing: 4) {
+    private func dayHeaderRow(layout: CellEntryLayout) -> some View {
+        HStack(alignment: .center, spacing: 4) {
             if cell.isToday {
                 Text("\(cell.dayNumber)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced).monospacedDigit())
                     .foregroundStyle(TaskifyTheme.Colors.accentButtonText)
                     .frame(minWidth: 20, minHeight: 20)
-                    .padding(.horizontal, cell.dayNumber >= 10 ? 2 : 0)
+                    .padding(.horizontal, cell.dayNumber >= 10 ? 2.5 : 0)
                     .background(
                         Capsule(style: .continuous)
                             .fill(TaskifyTheme.Colors.accent)
                     )
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    if cell.dayNumber == 1, cellSize.width >= 58 {
+                    if cell.dayNumber == 1, cellSize.width >= 60 {
                         Text(monthAbbreviation)
                             .font(.system(size: 10.5, weight: .medium, design: .default))
                             .foregroundStyle(
@@ -169,8 +262,23 @@ struct CalendarDayCellView: View {
                 .frame(height: 20, alignment: .center)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
+
+            if layout.usesInlineDots {
+                inlineEntryDots
+            } else if layout.inlineOverflowCount > 0 {
+                Text("+\(layout.inlineOverflowCount)")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced).monospacedDigit())
+                    .foregroundStyle(
+                        cell.isInDisplayedMonth
+                            ? TaskifyTheme.Colors.textTertiary
+                            : TaskifyTheme.Colors.textTertiary.opacity(0.65)
+                    )
+                    .lineLimit(1)
+                    .padding(.trailing, 2)
+            }
         }
+        .frame(height: 20)
     }
 
     private var monthAbbreviation: String {
@@ -183,7 +291,35 @@ struct CalendarDayCellView: View {
     }
 
     private func overflowLabel(count: Int) -> String {
-        cellSize.width >= 60 ? "+\(count) more" : "+\(count)"
+        cellSize.width >= 68 ? "+\(count) more" : "+\(count)"
+    }
+
+    @ViewBuilder
+    private var inlineEntryDots: some View {
+        let entries = orderedEntries
+        if !entries.isEmpty {
+            let maxDots = cellSize.width >= 76 ? 3 : 2
+            let shown = Array(entries.prefix(maxDots))
+            let remaining = entries.count - shown.count
+
+            HStack(spacing: 2.5) {
+                ForEach(shown) { entry in
+                    Circle()
+                        .fill(dotColor(for: entry))
+                        .frame(width: 4.5, height: 4.5)
+                }
+
+                if remaining > 0 {
+                    Text("+\(remaining)")
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(TaskifyTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .padding(.leading, 1.5)
+                }
+            }
+            .padding(.trailing, 2)
+            .opacity(cell.isInDisplayedMonth ? 1.0 : 0.60)
+        }
     }
 
     @ViewBuilder
@@ -194,24 +330,21 @@ struct CalendarDayCellView: View {
             let shown = Array(entries.prefix(maxDots))
             let remaining = entries.count - shown.count
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 3) {
-                    ForEach(shown) { entry in
-                        Circle()
-                            .fill(dotColor(for: entry))
-                            .frame(width: 5, height: 5)
-                    }
+            HStack(spacing: 3) {
+                ForEach(shown) { entry in
+                    Circle()
+                        .fill(dotColor(for: entry))
+                        .frame(width: 5, height: 5)
                 }
-                .padding(.leading, 3)
 
                 if remaining > 0 {
                     Text("+\(remaining)")
-                        .font(TaskifyTheme.Typography.monoMeta)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced).monospacedDigit())
                         .foregroundStyle(TaskifyTheme.Colors.textTertiary)
                         .lineLimit(1)
-                        .padding(.leading, 3)
                 }
             }
+            .padding(.leading, 3)
             .opacity(cell.isInDisplayedMonth ? 1.0 : 0.60)
         }
     }
@@ -322,7 +455,7 @@ struct CalendarDayCellView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 4.5)
         .frame(maxWidth: .infinity)
         .frame(height: 18)
         .background(
@@ -334,7 +467,7 @@ struct CalendarDayCellView: View {
 
     private func reminderChip(_ reminder: Reminder) -> some View {
         let formattedTime = compactReminderTime(reminder.remindAt)
-        let displayText = cellSize.width >= 106
+        let displayText = cellSize.width >= 118
             ? "\(formattedTime) \(reminder.title)"
             : reminder.title
 
@@ -351,7 +484,7 @@ struct CalendarDayCellView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 4.5)
         .frame(maxWidth: .infinity)
         .frame(height: 18)
         .background(

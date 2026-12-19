@@ -7,6 +7,7 @@ struct CalendarDayAgendaView: View {
     let calendar: Calendar
     let locale: Locale
     let isQuickAddFocused: FocusState<Bool>.Binding
+    var isStacked: Bool = false
     var onRequestNewReminder: ((Date?) -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
@@ -37,7 +38,7 @@ struct CalendarDayAgendaView: View {
             VStack(alignment: .leading, spacing: 6) {
                 quickAddBar
 
-                if let onRequestNewReminder {
+                if !isStacked, let onRequestNewReminder {
                     newReminderTrigger {
                         onRequestNewReminder(viewModel.selectedDate)
                     }
@@ -47,9 +48,9 @@ struct CalendarDayAgendaView: View {
                     errorStrip(errorMessage)
                 }
             }
-            .padding(.horizontal, TaskifyTheme.Spacing.sm)
-            .padding(.top, TaskifyTheme.Spacing.sm)
-            .padding(.bottom, TaskifyTheme.Spacing.xs + 2)
+            .padding(.horizontal, isStacked ? 14 : TaskifyTheme.Spacing.sm)
+            .padding(.top, isStacked ? 8 : TaskifyTheme.Spacing.sm)
+            .padding(.bottom, isStacked ? 6 : TaskifyTheme.Spacing.xs + 2)
 
             if summary.isEmpty {
                 emptyDayState
@@ -73,29 +74,51 @@ struct CalendarDayAgendaView: View {
             }
 
             Text(viewModel.formattedSelectedDayHeading(locale: locale))
-                .font(TaskifyTheme.Typography.sectionTitle)
+                .font(
+                    isStacked
+                        ? Font.system(size: 13.5, weight: .semibold, design: .default)
+                        : TaskifyTheme.Typography.sectionTitle
+                )
                 .tracking(TaskifyTheme.Tracking.snug)
                 .foregroundStyle(TaskifyTheme.Colors.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
-            Spacer(minLength: TaskifyTheme.Spacing.xs)
+            if isStacked {
+                if summary.totalItemCount > 0 {
+                    itemCountBadge
+                }
 
-            if summary.totalItemCount > 0 {
-                Text("\(summary.totalItemCount)")
-                    .font(TaskifyTheme.Typography.sidebarBadge)
-                    .foregroundStyle(TaskifyTheme.Colors.textTertiary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(TaskifyTheme.Colors.subtleFill)
-                    )
-                    .accessibilityLabel("\(summary.totalItemCount) items")
+                Spacer(minLength: TaskifyTheme.Spacing.xs)
+
+                if let onRequestNewReminder {
+                    newReminderTrigger {
+                        onRequestNewReminder(viewModel.selectedDate)
+                    }
+                }
+            } else {
+                Spacer(minLength: TaskifyTheme.Spacing.xs)
+
+                if summary.totalItemCount > 0 {
+                    itemCountBadge
+                }
             }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 72, alignment: .center)
+        .padding(.horizontal, isStacked ? 16 : 18)
+        .frame(height: isStacked ? 42 : 72, alignment: .center)
+    }
+
+    private var itemCountBadge: some View {
+        Text("\(summary.totalItemCount)")
+            .font(TaskifyTheme.Typography.sidebarBadge)
+            .foregroundStyle(TaskifyTheme.Colors.textTertiary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(TaskifyTheme.Colors.subtleFill)
+            )
+            .accessibilityLabel("\(summary.totalItemCount) items")
     }
 
     // MARK: - Quick Add
@@ -148,7 +171,7 @@ struct CalendarDayAgendaView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7.5)
+        .padding(.vertical, isStacked ? 6.5 : 7.5)
         .background(
             shape
                 .fill(quickAddBackground)
@@ -203,7 +226,7 @@ struct CalendarDayAgendaView: View {
 
     private var agendaScrollView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.md) {
+            VStack(alignment: .leading, spacing: isStacked ? TaskifyTheme.Spacing.sm : TaskifyTheme.Spacing.md) {
                 if !unfinishedTasks.isEmpty {
                     agendaSection(
                         title: isSelectedDatePast ? "Overdue" : "Tasks",
@@ -246,8 +269,8 @@ struct CalendarDayAgendaView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, TaskifyTheme.Spacing.xs)
-            .padding(.bottom, TaskifyTheme.Spacing.xl)
+            .padding(.top, isStacked ? 4 : TaskifyTheme.Spacing.xs)
+            .padding(.bottom, isStacked ? TaskifyTheme.Spacing.md : TaskifyTheme.Spacing.xl)
         }
     }
 
@@ -369,47 +392,81 @@ struct CalendarDayAgendaView: View {
 
     // MARK: - Empty Day State
 
+    @ViewBuilder
     private var emptyDayState: some View {
         let shortDate = viewModel.formattedSelectedDayShort(locale: locale)
 
-        return VStack(spacing: 0) {
-            Spacer(minLength: TaskifyTheme.Spacing.lg)
-
-            VStack(spacing: TaskifyTheme.Spacing.sm) {
+        if isStacked {
+            HStack(alignment: .center, spacing: TaskifyTheme.Spacing.sm) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
                         .fill(TaskifyTheme.Colors.calendarFill)
                         .overlay(
-                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
                                 .strokeBorder(TaskifyTheme.Colors.calendarBorder, lineWidth: 1)
                         )
-                        .frame(width: 40, height: 40)
+                        .frame(width: 32, height: 32)
 
                     Image(systemName: AppSection.calendar.systemImage)
-                        .font(.system(size: 16, weight: .regular))
+                        .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(TaskifyTheme.Colors.calendar)
                 }
                 .accessibilityHidden(true)
 
-                VStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("No deadlines")
-                        .font(TaskifyTheme.Typography.sectionTitle)
+                        .font(TaskifyTheme.Typography.callout.weight(.semibold))
                         .tracking(TaskifyTheme.Tracking.snug)
                         .foregroundStyle(TaskifyTheme.Colors.textPrimary)
 
                     Text("Nothing scheduled for \(shortDate). Use quick-add above to place a task on this day.")
                         .font(TaskifyTheme.Typography.caption)
                         .foregroundStyle(TaskifyTheme.Colors.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3)
+                        .lineLimit(2)
                 }
             }
-            .frame(maxWidth: 230)
             .padding(.horizontal, TaskifyTheme.Spacing.md)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        } else {
+            VStack(spacing: 0) {
+                Spacer(minLength: TaskifyTheme.Spacing.lg)
 
-            Spacer(minLength: TaskifyTheme.Spacing.xxl)
+                VStack(spacing: TaskifyTheme.Spacing.sm) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                            .fill(TaskifyTheme.Colors.calendarFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                                    .strokeBorder(TaskifyTheme.Colors.calendarBorder, lineWidth: 1)
+                            )
+                            .frame(width: 40, height: 40)
+
+                        Image(systemName: AppSection.calendar.systemImage)
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(TaskifyTheme.Colors.calendar)
+                    }
+                    .accessibilityHidden(true)
+
+                    VStack(spacing: 4) {
+                        Text("No deadlines")
+                            .font(TaskifyTheme.Typography.sectionTitle)
+                            .tracking(TaskifyTheme.Tracking.snug)
+                            .foregroundStyle(TaskifyTheme.Colors.textPrimary)
+
+                        Text("Nothing scheduled for \(shortDate). Use quick-add above to place a task on this day.")
+                            .font(TaskifyTheme.Typography.caption)
+                            .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
+                    }
+                }
+                .frame(maxWidth: 230)
+                .padding(.horizontal, TaskifyTheme.Spacing.md)
+
+                Spacer(minLength: TaskifyTheme.Spacing.xxl)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func submitQuickAdd() {

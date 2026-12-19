@@ -287,6 +287,8 @@ struct TaskifyThemeTests {
         #expect(TaskifyTheme.Layout.sidebarIdealWidth < TaskifyTheme.Layout.sidebarMaxWidth)
         #expect(TaskifyTheme.Layout.windowMinWidth == 800)
         #expect(TaskifyTheme.Layout.windowMinHeight == 500)
+        #expect(TaskifyTheme.Layout.defaultWindowWidth == 1240)
+        #expect(TaskifyTheme.Layout.defaultWindowHeight == 740)
         #expect(TaskifyTheme.Layout.windowMinWidth < TaskifyTheme.Layout.defaultWindowWidth)
         #expect(TaskifyTheme.Layout.windowMinHeight < TaskifyTheme.Layout.defaultWindowHeight)
         #expect(TaskifyTheme.Layout.shortcutsModalWidth == 580)
@@ -295,7 +297,8 @@ struct TaskifyThemeTests {
         #expect(TaskifyTheme.Layout.noteReadableMeasure < TaskifyTheme.Layout.contentMaxWidth)
         #expect(TaskifyTheme.Layout.noteListColumnWidth > 0)
         #expect(TaskifyTheme.Layout.noteListColumnWidth == 272)
-        #expect(TaskifyTheme.Layout.calendarAgendaWidth == 316)
+        #expect(TaskifyTheme.Layout.calendarAgendaWidth == 272)
+        #expect(TaskifyTheme.Layout.calendarSideBySideMinWidth == 880)
         #expect(TaskifyTheme.Layout.noteEditorHorizontalPadding == 36)
         #expect(TaskifyTheme.Layout.noteEditorVerticalPadding == 28)
         #expect(TaskifyTheme.Tracking.tight < TaskifyTheme.Tracking.snug)
@@ -309,6 +312,101 @@ struct TaskifyThemeTests {
         ] {
             #expect(shadow.darkOpacity > shadow.lightOpacity)
         }
+    }
+
+    @Test("calendar pane layout balances side-by-side, stacked, and collapsed modes cleanly")
+    func calendarPaneLayoutModes() {
+        let defaultCanvasWidth = TaskifyTheme.Layout.defaultWindowWidth
+            - TaskifyTheme.Layout.sidebarRailWidth
+            - TaskifyTheme.Layout.workspaceCanvasInset
+        let defaultCanvasHeight = TaskifyTheme.Layout.defaultWindowHeight
+            - TaskifyTheme.Layout.workspaceCanvasInset * 2
+        let defaultCanvas = CGSize(width: defaultCanvasWidth, height: defaultCanvasHeight)
+
+        // Default launch uses side-by-side with 272pt agenda, giving >= 105pt per day column.
+        let defaultMode = CalendarPaneLayout.resolve(
+            canvasSize: defaultCanvas,
+            showsAgenda: true,
+            hasSelectedTask: false
+        )
+        #expect(defaultMode == .sideBySide(trailingWidth: 272))
+        let defaultDayColumnWidth = (defaultCanvasWidth - 272 - 1 - 6) / 7
+        #expect(defaultDayColumnWidth >= 105)
+
+        // Hidden agenda with no selected task uses full-width gridOnly.
+        #expect(
+            CalendarPaneLayout.resolve(
+                canvasSize: defaultCanvas,
+                showsAgenda: false,
+                hasSelectedTask: false
+            ) == .gridOnly
+        )
+
+        // Selecting a task auto-reveals the pane even when agenda was hidden.
+        #expect(
+            CalendarPaneLayout.resolve(
+                canvasSize: defaultCanvas,
+                showsAgenda: false,
+                hasSelectedTask: true
+            ) == .sideBySide(trailingWidth: 272)
+        )
+
+        // Below the side-by-side breakpoint (e.g. 1040×680, 900×700, 800×600 with sidebar),
+        // the pane stacks neatly underneath so the month grid retains full width.
+        let narrow900Canvas = CGSize(width: 900 - 224, height: 700 - 16)
+        let stackedAgenda = CalendarPaneLayout.resolve(
+            canvasSize: narrow900Canvas,
+            showsAgenda: true,
+            hasSelectedTask: false
+        )
+        #expect(stackedAgenda.isStacked)
+        if case .stacked(let bottomHeight) = stackedAgenda {
+            #expect(bottomHeight >= 164 && bottomHeight <= 236)
+        }
+
+        // Task inspector in stacked mode gets slightly more vertical breathing room than agenda.
+        let stackedInspector = CalendarPaneLayout.resolve(
+            canvasSize: narrow900Canvas,
+            showsAgenda: false,
+            hasSelectedTask: true
+        )
+        if case .stacked(let agendaHeight) = stackedAgenda,
+           case .stacked(let inspectorHeight) = stackedInspector {
+            #expect(inspectorHeight > agendaHeight)
+            #expect(inspectorHeight <= narrow900Canvas.height * 0.54)
+        } else {
+            Issue.record("Expected stacked modes for narrow canvas")
+        }
+
+        // Minimum window size 800×500 stays bounded so the grid never collapses.
+        let minCanvas = CGSize(width: 800 - 224, height: 500 - 16)
+        let minMode = CalendarPaneLayout.resolve(
+            canvasSize: minCanvas,
+            showsAgenda: true,
+            hasSelectedTask: false
+        )
+        if case .stacked(let bottomHeight) = minMode {
+            #expect(bottomHeight <= minCanvas.height * 0.54)
+            #expect(minCanvas.height - bottomHeight >= 280)
+        } else {
+            Issue.record("Expected stacked mode for minimum window canvas")
+        }
+
+        // Exact breakpoint boundary switches to side-by-side at 880pt.
+        #expect(
+            CalendarPaneLayout.resolve(
+                canvasSize: CGSize(width: 879, height: 700),
+                showsAgenda: true,
+                hasSelectedTask: false
+            ).isStacked
+        )
+        #expect(
+            CalendarPaneLayout.resolve(
+                canvasSize: CGSize(width: 880, height: 700),
+                showsAgenda: true,
+                hasSelectedTask: false
+            ) == .sideBySide(trailingWidth: 272)
+        )
     }
 
     private func expectColor(
