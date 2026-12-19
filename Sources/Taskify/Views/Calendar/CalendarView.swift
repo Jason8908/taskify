@@ -2,13 +2,18 @@ import Foundation
 import SwiftUI
 
 struct CalendarSectionView: View {
+    var onRequestNewReminder: ((Date?) -> Void)? = nil
+
     @Environment(\.appDatabase) private var database
     @ViewState private var viewModel: CalendarViewModel?
 
     var body: some View {
         Group {
             if let viewModel {
-                CalendarView(viewModel: viewModel)
+                CalendarView(
+                    viewModel: viewModel,
+                    onRequestNewReminder: onRequestNewReminder
+                )
             } else if database == nil {
                 EmptyStateView(
                     systemImage: AppSection.calendar.systemImage,
@@ -45,6 +50,7 @@ struct CalendarView: View {
     var referenceDate: Date
     var calendar: Calendar
     var locale: Locale
+    var onRequestNewReminder: ((Date?) -> Void)?
 
     @FocusState private var isQuickAddFocused: Bool
 
@@ -52,12 +58,14 @@ struct CalendarView: View {
         viewModel: CalendarViewModel,
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
-        locale: Locale = .autoupdatingCurrent
+        locale: Locale = .autoupdatingCurrent,
+        onRequestNewReminder: ((Date?) -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.referenceDate = referenceDate
         self.calendar = calendar
         self.locale = locale
+        self.onRequestNewReminder = onRequestNewReminder
     }
 
     var body: some View {
@@ -108,6 +116,8 @@ struct CalendarView: View {
                 backTitle: viewModel.formattedSelectedDayShort(locale: locale),
                 referenceDate: referenceDate,
                 calendar: calendar,
+                locale: locale,
+                reminders: viewModel.activeReminders(for: selectedTask.id),
                 onUpdateTitle: { title, id in
                     Task { await viewModel.updateTitle(title, for: id) }
                 },
@@ -126,6 +136,18 @@ struct CalendarView: View {
                 onApplyDuePreset: { preset, id in
                     Task { await viewModel.applyDuePreset(preset, for: id) }
                 },
+                onAddReminder: { taskId, remindAt in
+                    Task { await viewModel.addReminder(for: taskId, remindAt: remindAt) }
+                },
+                onSnoozeReminder: { reminderId, preset in
+                    Task { await viewModel.snoozeReminder(id: reminderId, preset: preset) }
+                },
+                onDismissReminder: { reminderId in
+                    Task { await viewModel.dismissReminder(id: reminderId) }
+                },
+                onDeleteReminder: { reminderId in
+                    Task { await viewModel.deleteReminder(id: reminderId) }
+                },
                 onDelete: { id in
                     Task { await viewModel.deleteTask(id: id) }
                 },
@@ -142,7 +164,8 @@ struct CalendarView: View {
                 referenceDate: referenceDate,
                 calendar: calendar,
                 locale: locale,
-                isQuickAddFocused: $isQuickAddFocused
+                isQuickAddFocused: $isQuickAddFocused,
+                onRequestNewReminder: onRequestNewReminder
             )
             .transition(.opacity)
         }

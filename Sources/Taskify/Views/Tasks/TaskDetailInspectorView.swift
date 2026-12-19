@@ -1,16 +1,25 @@
 import SwiftUI
 
 struct TaskDetailInspectorView: View {
+    @Environment(\.reminderCoordinator) private var reminderCoordinator
+    @Environment(\.colorScheme) private var colorScheme
+
     let task: TaskItem
     var backTitle: String? = nil
     var referenceDate: Date = Date()
     var calendar: Calendar = .current
+    var locale: Locale = .autoupdatingCurrent
+    var reminders: [Reminder] = []
     let onUpdateTitle: (String, UUID) -> Void
     let onUpdateDetails: (String, UUID) -> Void
     let onSetStatus: (TaskStatus, UUID) -> Void
     let onSetPriority: (TaskPriority, UUID) -> Void
     let onUpdateDueDate: (Date?, UUID) -> Void
     let onApplyDuePreset: (TaskDuePreset, UUID) -> Void
+    let onAddReminder: ((UUID, Date) -> Void)?
+    let onSnoozeReminder: ((UUID, ReminderSnoozePreset) -> Void)?
+    let onDismissReminder: ((UUID) -> Void)?
+    let onDeleteReminder: ((UUID) -> Void)?
     let onDelete: (UUID) -> Void
     let onClose: () -> Void
 
@@ -23,10 +32,15 @@ struct TaskDetailInspectorView: View {
     @ViewState private var detailsSaveTask: Task<Void, Never>?
     @ViewState private var isShowingCustomDatePicker = false
     @ViewState private var customPickerDraftDate: Date
+    @ViewState private var isAddingReminder: Bool
+    @ViewState private var isShowingCustomReminderPicker = false
+    @ViewState private var customReminderDraftDate: Date
     @ViewState private var suppressFlushOnDisappear = false
     @ViewState private var isBackHovered = false
     @ViewState private var isCloseHovered = false
     @ViewState private var isDeleteHovered = false
+    @ViewState private var isSaveReminderHovered = false
+    @ViewState private var isCancelReminderHovered = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -39,25 +53,38 @@ struct TaskDetailInspectorView: View {
         backTitle: String? = nil,
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
+        locale: Locale = .autoupdatingCurrent,
+        reminders: [Reminder] = [],
         onUpdateTitle: @escaping (String, UUID) -> Void,
         onUpdateDetails: @escaping (String, UUID) -> Void,
         onSetStatus: @escaping (TaskStatus, UUID) -> Void,
         onSetPriority: @escaping (TaskPriority, UUID) -> Void,
         onUpdateDueDate: @escaping (Date?, UUID) -> Void,
         onApplyDuePreset: @escaping (TaskDuePreset, UUID) -> Void,
+        onAddReminder: ((UUID, Date) -> Void)? = nil,
+        onSnoozeReminder: ((UUID, ReminderSnoozePreset) -> Void)? = nil,
+        onDismissReminder: ((UUID) -> Void)? = nil,
+        onDeleteReminder: ((UUID) -> Void)? = nil,
         onDelete: @escaping (UUID) -> Void,
-        onClose: @escaping () -> Void
+        onClose: @escaping () -> Void,
+        initiallyExpandedAddReminder: Bool = false
     ) {
         self.task = task
         self.backTitle = backTitle
         self.referenceDate = referenceDate
         self.calendar = calendar
+        self.locale = locale
+        self.reminders = reminders
         self.onUpdateTitle = onUpdateTitle
         self.onUpdateDetails = onUpdateDetails
         self.onSetStatus = onSetStatus
         self.onSetPriority = onSetPriority
         self.onUpdateDueDate = onUpdateDueDate
         self.onApplyDuePreset = onApplyDuePreset
+        self.onAddReminder = onAddReminder
+        self.onSnoozeReminder = onSnoozeReminder
+        self.onDismissReminder = onDismissReminder
+        self.onDeleteReminder = onDeleteReminder
         self.onDelete = onDelete
         self.onClose = onClose
         _editingTaskId = ViewState(wrappedValue: task.id)
@@ -66,6 +93,10 @@ struct TaskDetailInspectorView: View {
         _lastSyncedTitle = ViewState(wrappedValue: task.title)
         _lastSyncedDetails = ViewState(wrappedValue: task.details)
         _customPickerDraftDate = ViewState(wrappedValue: task.dueAt ?? referenceDate)
+        _isAddingReminder = ViewState(wrappedValue: initiallyExpandedAddReminder)
+        let defaultReminderTime = calendar.date(byAdding: .hour, value: 1, to: referenceDate)
+            ?? referenceDate.addingTimeInterval(3600)
+        _customReminderDraftDate = ViewState(wrappedValue: defaultReminderTime)
     }
 
     var body: some View {
@@ -74,20 +105,41 @@ struct TaskDetailInspectorView: View {
 
             TaskifyHairline()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    editorBlock
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                        editorBlock
 
-                    TaskifyHairline()
+                        TaskifyHairline()
 
-                    statusSection
+                        statusSection
 
-                    prioritySection
+                        prioritySection
 
-                    deadlineSection
+                        deadlineSection
+
+                        if onAddReminder != nil || !reminders.isEmpty {
+                            remindersSection
+                                .id("inspector-reminders-section")
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 18)
+                .onChange(of: isAddingReminder) { _, expanded in
+                    if expanded {
+                        withAnimation(TaskifyTheme.Animation.smooth) {
+                            scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                        }
+                    }
+                }
+                .onChange(of: isShowingCustomReminderPicker) { _, expanded in
+                    if expanded {
+                        withAnimation(TaskifyTheme.Animation.smooth) {
+                            scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                        }
+                    }
+                }
             }
 
             TaskifyHairline()
@@ -128,6 +180,9 @@ struct TaskDetailInspectorView: View {
             lastSyncedDetails = task.details
             customPickerDraftDate = task.dueAt ?? referenceDate
             isShowingCustomDatePicker = false
+            isAddingReminder = false
+            isShowingCustomReminderPicker = false
+            customReminderDraftDate = defaultCustomReminderDate()
             suppressFlushOnDisappear = false
             focusedField = nil
         }
@@ -411,6 +466,224 @@ struct TaskDetailInspectorView: View {
         )
     }
 
+    // MARK: - Reminders
+
+    private var remindersSection: some View {
+        VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                inspectorLabel("Reminders")
+
+                if !reminders.isEmpty {
+                    Text("\(reminders.count)")
+                        .font(TaskifyTheme.Typography.monoMeta)
+                        .foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.85))
+                }
+
+                Spacer(minLength: 0)
+
+                if isAddingReminder {
+                    Button("Cancel") {
+                        withAnimation(TaskifyTheme.Animation.smooth) {
+                            isAddingReminder = false
+                            isShowingCustomReminderPicker = false
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(TaskifyTheme.Typography.caption)
+                    .foregroundStyle(
+                        isCancelReminderHovered
+                            ? TaskifyTheme.Colors.textPrimary
+                            : TaskifyTheme.Colors.textTertiary
+                    )
+                    .onHover { hovering in
+                        withAnimation(TaskifyTheme.Animation.quick) {
+                            isCancelReminderHovered = hovering
+                        }
+                    }
+                    .accessibilityLabel("Cancel adding reminder")
+                }
+            }
+
+            if !reminders.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(reminders) { reminder in
+                        InspectorReminderRow(
+                            reminder: reminder,
+                            taskTitle: task.title,
+                            referenceDate: referenceDate,
+                            calendar: calendar,
+                            locale: locale,
+                            onSnooze: onSnoozeReminder.map { handler in
+                                { preset in handler(reminder.id, preset) }
+                            },
+                            onDismiss: onDismissReminder.map { handler in
+                                { handler(reminder.id) }
+                            },
+                            onDelete: onDeleteReminder.map { handler in
+                                { handler(reminder.id) }
+                            }
+                        )
+                    }
+                }
+            }
+
+            if onAddReminder != nil {
+                if isAddingReminder {
+                    inlineAddReminderPanel
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    TaskifyChip(
+                        title: "Add Reminder",
+                        isSelected: false,
+                        tone: .accent,
+                        leading: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                    ) {
+                        customReminderDraftDate = defaultCustomReminderDate()
+                        withAnimation(TaskifyTheme.Animation.smooth) {
+                            isAddingReminder = true
+                            isShowingCustomReminderPicker = false
+                        }
+                    }
+                    .padding(.top, reminders.isEmpty ? 2 : 4)
+                }
+            }
+        }
+    }
+
+    private var inlineAddReminderPanel: some View {
+        let shape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
+            HStack(spacing: 5) {
+                TaskifyChip(
+                    title: "In 1h",
+                    isSelected: false,
+                    tone: .accent
+                ) {
+                    let target = QuickAddReminderDraft(preset: .in1Hour)
+                        .resolvedRemindAt(relativeTo: referenceDate, calendar: calendar)
+                    submitNewReminder(at: target)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                TaskifyChip(
+                    title: "Tomorrow 9 AM",
+                    isSelected: false,
+                    tone: .accent
+                ) {
+                    let target = QuickAddReminderDraft(preset: .tomorrowMorning)
+                        .resolvedRemindAt(relativeTo: referenceDate, calendar: calendar)
+                    submitNewReminder(at: target)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                TaskifyChip(
+                    title: "Custom…",
+                    isSelected: isShowingCustomReminderPicker,
+                    tone: .accent
+                ) {
+                    withAnimation(TaskifyTheme.Animation.smooth) {
+                        isShowingCustomReminderPicker.toggle()
+                        if isShowingCustomReminderPicker {
+                            customReminderDraftDate = defaultCustomReminderDate()
+                        }
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                Spacer(minLength: 0)
+            }
+
+            if isShowingCustomReminderPicker {
+                VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
+                    DatePicker(
+                        "Remind at",
+                        selection: $customReminderDraftDate,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .datePickerStyle(.compact)
+                    .labelsHidden()
+
+                    HStack(spacing: TaskifyTheme.Spacing.xs) {
+                        Spacer(minLength: 0)
+
+                        Button("Cancel") {
+                            withAnimation(TaskifyTheme.Animation.smooth) {
+                                isShowingCustomReminderPicker = false
+                                isAddingReminder = false
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(TaskifyTheme.Typography.caption.weight(.medium))
+                        .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                                .fill(TaskifyTheme.Colors.subtleFill)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+
+                        Button("Save") {
+                            submitNewReminder(at: customReminderDraftDate)
+                        }
+                        .buttonStyle(.plain)
+                        .font(TaskifyTheme.Typography.caption.weight(.semibold))
+                        .foregroundStyle(TaskifyTheme.Colors.accentButtonText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                                .fill(isSaveReminderHovered ? TaskifyTheme.Colors.accentHover : TaskifyTheme.Colors.accent)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+                        .onHover { hovering in
+                            withAnimation(TaskifyTheme.Animation.quick) {
+                                isSaveReminderHovered = hovering
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 2)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(
+            shape.fill(
+                colorScheme == .dark
+                    ? TaskifyTheme.Colors.canvas
+                    : TaskifyTheme.Colors.elevatedSurface
+            )
+        )
+        .overlay(
+            shape.strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 1)
+        )
+        .padding(.top, 2)
+    }
+
+    private func defaultCustomReminderDate() -> Date {
+        calendar.date(byAdding: .hour, value: 1, to: referenceDate)
+            ?? referenceDate.addingTimeInterval(3600)
+    }
+
+    private func submitNewReminder(at date: Date) {
+        onAddReminder?(task.id, date)
+        withAnimation(TaskifyTheme.Animation.smooth) {
+            isAddingReminder = false
+            isShowingCustomReminderPicker = false
+        }
+        if let reminderCoordinator {
+            Task {
+                await reminderCoordinator.requestAuthorizationIfNeeded()
+            }
+        }
+    }
+
     // MARK: - Footer
 
     private var footerBar: some View {
@@ -549,5 +822,214 @@ struct TaskDetailInspectorView: View {
         titleSaveTask = nil
         detailsSaveTask?.cancel()
         detailsSaveTask = nil
+    }
+}
+
+// MARK: - Inspector Reminder Row
+
+private struct InspectorReminderRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let reminder: Reminder
+    let taskTitle: String
+    let referenceDate: Date
+    let calendar: Calendar
+    let locale: Locale
+    let onSnooze: ((ReminderSnoozePreset) -> Void)?
+    let onDismiss: (() -> Void)?
+    let onDelete: (() -> Void)?
+
+    @ViewState private var isSnoozeHovered = false
+    @ViewState private var isDismissHovered = false
+    @ViewState private var isDeleteHovered = false
+
+    private var distinctTitle: String? {
+        let trimmedReminder = reminder.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTask = taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedReminder.isEmpty else { return nil }
+        return trimmedReminder.caseInsensitiveCompare(trimmedTask) == .orderedSame
+            ? nil
+            : trimmedReminder
+    }
+
+    private var formattedDateTime: String {
+        let dayText = DueDateFormatter.format(
+            reminder.remindAt,
+            relativeTo: referenceDate,
+            calendar: calendar,
+            locale: locale
+        ).text
+        let timeFormatter = DateFormatter()
+        timeFormatter.calendar = calendar
+        timeFormatter.timeZone = calendar.timeZone
+        timeFormatter.locale = locale
+        timeFormatter.dateStyle = .none
+        timeFormatter.timeStyle = .short
+        return "\(dayText) · \(timeFormatter.string(from: reminder.remindAt))"
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 6) {
+                Image(systemName: "bell")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(TaskifyTheme.Colors.todayText)
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+
+                Text(formattedDateTime)
+                    .font(TaskifyTheme.Typography.monoMeta)
+                    .foregroundStyle(TaskifyTheme.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 1) {
+                    if let onSnooze {
+                        snoozeMenu(onSnooze: onSnooze)
+                    }
+
+                    if let onDismiss {
+                        dismissButton(action: onDismiss)
+                    }
+
+                    if let onDelete {
+                        deleteButton(action: onDelete)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if let distinctTitle {
+                Text(distinctTitle)
+                    .font(TaskifyTheme.Typography.caption)
+                    .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .padding(.leading, 20)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(
+            shape.fill(
+                colorScheme == .dark
+                    ? TaskifyTheme.Colors.canvas
+                    : TaskifyTheme.Colors.elevatedSurface
+            )
+        )
+        .overlay(
+            shape.strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 1)
+        )
+        .contextMenu {
+            if let onSnooze {
+                Menu("Snooze") {
+                    ForEach(ReminderSnoozePreset.allCases) { preset in
+                        Button(preset.title) {
+                            onSnooze(preset)
+                        }
+                    }
+                }
+            }
+
+            if let onDismiss {
+                Button("Dismiss", action: onDismiss)
+            }
+
+            if let onDelete {
+                Button("Delete", role: .destructive, action: onDelete)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func snoozeMenu(onSnooze: @escaping (ReminderSnoozePreset) -> Void) -> some View {
+        Menu {
+            ForEach(ReminderSnoozePreset.allCases) { preset in
+                Button(preset.title) {
+                    onSnooze(preset)
+                }
+            }
+        } label: {
+            Image(systemName: "zzz")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(
+                    isSnoozeHovered
+                        ? TaskifyTheme.Colors.textPrimary
+                        : TaskifyTheme.Colors.textTertiary
+                )
+                .frame(width: 22, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(isSnoozeHovered ? TaskifyTheme.Colors.hoverFill : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isSnoozeHovered = hovering
+            }
+        }
+        .help("Snooze reminder")
+        .accessibilityLabel("Snooze reminder")
+    }
+
+    private func dismissButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "bell.slash")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(
+                    isDismissHovered
+                        ? TaskifyTheme.Colors.textPrimary
+                        : TaskifyTheme.Colors.textTertiary
+                )
+                .frame(width: 22, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(isDismissHovered ? TaskifyTheme.Colors.hoverFill : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isDismissHovered = hovering
+            }
+        }
+        .help("Dismiss reminder")
+        .accessibilityLabel("Dismiss reminder")
+    }
+
+    private func deleteButton(action: @escaping () -> Void) -> some View {
+        Button(role: .destructive, action: action) {
+            Image(systemName: "trash")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(
+                    isDeleteHovered
+                        ? TaskifyTheme.Colors.overdue
+                        : TaskifyTheme.Colors.textTertiary
+                )
+                .frame(width: 22, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(isDeleteHovered ? TaskifyTheme.Colors.overdueFill : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isDeleteHovered = hovering
+            }
+        }
+        .help("Delete reminder")
+        .accessibilityLabel("Delete reminder")
     }
 }

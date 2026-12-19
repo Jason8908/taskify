@@ -7,8 +7,10 @@ struct CalendarDayAgendaView: View {
     let calendar: Calendar
     let locale: Locale
     let isQuickAddFocused: FocusState<Bool>.Binding
+    var onRequestNewReminder: ((Date?) -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @ViewState private var isNewReminderHovered = false
 
     private var summary: CalendarDaySummary {
         viewModel.selectedDaySummary
@@ -32,8 +34,14 @@ struct CalendarDayAgendaView: View {
 
             TaskifyHairline()
 
-            VStack(spacing: TaskifyTheme.Spacing.xs) {
+            VStack(alignment: .leading, spacing: 6) {
                 quickAddBar
+
+                if let onRequestNewReminder {
+                    newReminderTrigger {
+                        onRequestNewReminder(viewModel.selectedDate)
+                    }
+                }
 
                 if let errorMessage = viewModel.errorMessage {
                     errorStrip(errorMessage)
@@ -41,7 +49,7 @@ struct CalendarDayAgendaView: View {
             }
             .padding(.horizontal, TaskifyTheme.Spacing.sm)
             .padding(.top, TaskifyTheme.Spacing.sm)
-            .padding(.bottom, TaskifyTheme.Spacing.xs)
+            .padding(.bottom, TaskifyTheme.Spacing.xs + 2)
 
             if summary.isEmpty {
                 emptyDayState
@@ -299,6 +307,46 @@ struct CalendarDayAgendaView: View {
         }
     }
 
+    private func newReminderTrigger(action: @escaping () -> Void) -> some View {
+        let shortDate = viewModel.formattedSelectedDayShort(locale: locale)
+
+        return Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "plus")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(TaskifyTheme.Colors.todayText)
+                    .accessibilityHidden(true)
+
+                Text("Reminder")
+                    .font(TaskifyTheme.Typography.caption.weight(.medium))
+                    .foregroundStyle(
+                        isNewReminderHovered
+                            ? TaskifyTheme.Colors.textPrimary
+                            : TaskifyTheme.Colors.textSecondary
+                    )
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                    .fill(isNewReminderHovered ? TaskifyTheme.Colors.hoverFill : TaskifyTheme.Colors.subtleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                    .strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isNewReminderHovered = hovering
+            }
+        }
+        .help("New reminder for \(shortDate) (⇧⌘R)")
+        .accessibilityLabel("New reminder for \(shortDate)")
+    }
+
     private func reminderRows(_ reminders: [Reminder]) -> some View {
         LazyVStack(spacing: 2) {
             ForEach(reminders) { reminder in
@@ -308,6 +356,9 @@ struct CalendarDayAgendaView: View {
                     isCompact: true,
                     calendar: calendar,
                     locale: locale,
+                    onSnooze: { preset in
+                        Task { await viewModel.snoozeReminder(id: reminder.id, preset: preset) }
+                    },
                     onDismiss: {
                         Task { await viewModel.dismissReminder(id: reminder.id) }
                     }

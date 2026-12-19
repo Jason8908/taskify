@@ -23,7 +23,10 @@ struct TasksSectionView: View {
         .onAppear {
             guard let database else { return }
             if viewModel == nil {
-                let model = TasksViewModel(store: database.tasks)
+                let model = TasksViewModel(
+                    store: database.tasks,
+                    reminderStore: database.reminders
+                )
                 model.startObserving()
                 viewModel = model
             } else {
@@ -39,12 +42,24 @@ struct TasksSectionView: View {
 struct TasksView: View {
     @Bindable var viewModel: TasksViewModel
     var referenceDate: Date
+    var calendar: Calendar
+    var locale: Locale
+    var initiallyExpandedAddReminder: Bool
 
     @FocusState private var isQuickAddFocused: Bool
 
-    init(viewModel: TasksViewModel, referenceDate: Date = Date()) {
+    init(
+        viewModel: TasksViewModel,
+        referenceDate: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = .autoupdatingCurrent,
+        initiallyExpandedAddReminder: Bool = false
+    ) {
         self.viewModel = viewModel
         self.referenceDate = referenceDate
+        self.calendar = calendar
+        self.locale = locale
+        self.initiallyExpandedAddReminder = initiallyExpandedAddReminder
     }
 
     var body: some View {
@@ -58,6 +73,9 @@ struct TasksView: View {
                 TaskDetailInspectorView(
                     task: selectedTask,
                     referenceDate: referenceDate,
+                    calendar: calendar,
+                    locale: locale,
+                    reminders: viewModel.activeReminders(for: selectedTask.id),
                     onUpdateTitle: { title, id in
                         Task { await viewModel.updateTitle(title, for: id) }
                     },
@@ -76,6 +94,18 @@ struct TasksView: View {
                     onApplyDuePreset: { preset, id in
                         Task { await viewModel.applyDuePreset(preset, for: id) }
                     },
+                    onAddReminder: { taskId, remindAt in
+                        Task { await viewModel.addReminder(for: taskId, remindAt: remindAt) }
+                    },
+                    onSnoozeReminder: { reminderId, preset in
+                        Task { await viewModel.snoozeReminder(id: reminderId, preset: preset) }
+                    },
+                    onDismissReminder: { reminderId in
+                        Task { await viewModel.dismissReminder(id: reminderId) }
+                    },
+                    onDeleteReminder: { reminderId in
+                        Task { await viewModel.deleteReminder(id: reminderId) }
+                    },
                     onDelete: { id in
                         Task { await viewModel.deleteTask(id: id) }
                     },
@@ -83,7 +113,8 @@ struct TasksView: View {
                         withAnimation(TaskifyTheme.Animation.smooth) {
                             viewModel.clearSelection()
                         }
-                    }
+                    },
+                    initiallyExpandedAddReminder: initiallyExpandedAddReminder
                 )
                 .frame(width: 304)
                 .transition(.move(edge: .trailing).combined(with: .opacity))

@@ -2,13 +2,18 @@ import Foundation
 import SwiftUI
 
 struct TodaySectionView: View {
+    var onRequestNewReminder: ((Date?) -> Void)? = nil
+
     @Environment(\.appDatabase) private var database
     @ViewState private var viewModel: TodayViewModel?
 
     var body: some View {
         Group {
             if let viewModel {
-                TodayView(viewModel: viewModel)
+                TodayView(
+                    viewModel: viewModel,
+                    onRequestNewReminder: onRequestNewReminder
+                )
             } else if database == nil {
                 EmptyStateView(
                     systemImage: AppSection.today.systemImage,
@@ -45,9 +50,11 @@ struct TodayView: View {
     var referenceDate: Date
     var calendar: Calendar
     var locale: Locale
+    var onRequestNewReminder: ((Date?) -> Void)?
 
     @ViewState private var isCompletedExpanded: Bool
     @ViewState private var isCompletedHeaderHovered = false
+    @ViewState private var isNewReminderHovered = false
     @FocusState private var isQuickAddFocused: Bool
 
     init(
@@ -55,12 +62,14 @@ struct TodayView: View {
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = .autoupdatingCurrent,
-        initiallyShowsCompleted: Bool = false
+        initiallyShowsCompleted: Bool = false,
+        onRequestNewReminder: ((Date?) -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.referenceDate = referenceDate
         self.calendar = calendar
         self.locale = locale
+        self.onRequestNewReminder = onRequestNewReminder
         _isCompletedExpanded = ViewState(wrappedValue: initiallyShowsCompleted)
     }
 
@@ -76,6 +85,8 @@ struct TodayView: View {
                     task: selectedTask,
                     referenceDate: referenceDate,
                     calendar: calendar,
+                    locale: locale,
+                    reminders: viewModel.activeReminders(for: selectedTask.id),
                     onUpdateTitle: { title, id in
                         Task { await viewModel.updateTitle(title, for: id) }
                     },
@@ -93,6 +104,18 @@ struct TodayView: View {
                     },
                     onApplyDuePreset: { preset, id in
                         Task { await viewModel.applyDuePreset(preset, for: id) }
+                    },
+                    onAddReminder: { taskId, remindAt in
+                        Task { await viewModel.addReminder(for: taskId, remindAt: remindAt) }
+                    },
+                    onSnoozeReminder: { reminderId, preset in
+                        Task { await viewModel.snoozeReminder(id: reminderId, preset: preset) }
+                    },
+                    onDismissReminder: { reminderId in
+                        Task { await viewModel.dismissReminder(id: reminderId) }
+                    },
+                    onDeleteReminder: { reminderId in
+                        Task { await viewModel.deleteReminder(id: reminderId) }
                     },
                     onDelete: { id in
                         Task { await viewModel.deleteTask(id: id) }
@@ -142,7 +165,13 @@ struct TodayView: View {
                         subtitle: viewModel.formattedDateSubtitle(locale: locale),
                         count: viewModel.remainingItemCount > 0 ? viewModel.remainingItemCount : nil,
                         showsDivider: !viewModel.progress.isVisible
-                    )
+                    ) {
+                        if let onRequestNewReminder {
+                            newReminderButton {
+                                onRequestNewReminder(nil)
+                            }
+                        }
+                    }
 
                     if viewModel.progress.isVisible {
                         dailyProgressBar(viewModel.progress)
@@ -396,6 +425,44 @@ struct TodayView: View {
         }
     }
 
+    private func newReminderButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(TaskifyTheme.Colors.todayText)
+                    .accessibilityHidden(true)
+
+                Text("Reminder")
+                    .font(TaskifyTheme.Typography.caption.weight(.medium))
+                    .foregroundStyle(
+                        isNewReminderHovered
+                            ? TaskifyTheme.Colors.textPrimary
+                            : TaskifyTheme.Colors.textSecondary
+                    )
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                    .fill(isNewReminderHovered ? TaskifyTheme.Colors.hoverFill : TaskifyTheme.Colors.subtleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                    .strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isNewReminderHovered = hovering
+            }
+        }
+        .help("New Reminder (⇧⌘R)")
+        .accessibilityLabel("New Reminder")
+    }
+
     private func reminderRows(_ reminders: [Reminder]) -> some View {
         LazyVStack(spacing: 2) {
             ForEach(reminders) { reminder in
@@ -404,6 +471,9 @@ struct TodayView: View {
                     linkedTaskTitle: viewModel.linkedTaskTitle(for: reminder),
                     calendar: calendar,
                     locale: locale,
+                    onSnooze: { preset in
+                        Task { await viewModel.snoozeReminder(id: reminder.id, preset: preset) }
+                    },
                     onDismiss: {
                         Task { await viewModel.dismissReminder(id: reminder.id) }
                     }
