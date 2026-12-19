@@ -463,6 +463,11 @@ enum TaskifyTheme {
         static let sidebarMinWidth: CGFloat = 190
         static let sidebarIdealWidth: CGFloat = 220
         static let sidebarMaxWidth: CGFloat = 260
+        static let sidebarRailWidth: CGFloat = 216
+        static let sidebarTrafficLightClearance: CGFloat = 38
+        static let collapsedChromeHeight: CGFloat = 38
+        static let collapsedExpandButtonLeading: CGFloat = 78
+        static let workspaceCanvasInset: CGFloat = 8
         static let windowMinWidth: CGFloat = 820
         static let windowMinHeight: CGFloat = 540
         static let defaultWindowWidth: CGFloat = 1040

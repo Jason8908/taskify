@@ -1,26 +1,46 @@
 import SwiftUI
 
-struct ContentView: View {
+struct ContentView<DetailContent: View>: View {
     @Bindable var navigation: AppNavigationState
     let badgeStore: SidebarBadgeStore
+    private let detailContent: (AppSection) -> DetailContent
+
+    init(
+        navigation: AppNavigationState,
+        badgeStore: SidebarBadgeStore,
+        @ViewBuilder detailContent: @escaping (AppSection) -> DetailContent
+    ) {
+        self.navigation = navigation
+        self.badgeStore = badgeStore
+        self.detailContent = detailContent
+    }
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
-            detailContent
-                .navigationTitle("")
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    navigation.presentQuickAdd()
-                } label: {
-                    Label("New Task", systemImage: "plus")
-                }
-                .help("New Task (⌘N)")
+        HStack(spacing: 0) {
+            if navigation.isSidebarVisible {
+                SidebarRailView(
+                    selectedSection: navigation.selectedSection,
+                    badgeCount: { badgeStore.badgeCount(for: $0) },
+                    onSelectSection: { section in
+                        navigation.select(section)
+                    },
+                    onToggleSidebar: toggleSidebar,
+                    onNewTask: { navigation.presentQuickAdd() }
+                )
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            WorkspaceCanvasContainer(
+                isSidebarVisible: navigation.isSidebarVisible,
+                onExpandSidebar: toggleSidebar
+            ) {
+                detailContent(navigation.selectedSection)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(TaskifyTheme.Colors.outerRail)
+        .ignoresSafeArea(.container, edges: .top)
+        .animation(TaskifyTheme.Animation.smooth, value: navigation.isSidebarVisible)
         .sheet(isPresented: $navigation.isQuickAddPresented) {
             QuickAddTaskSheet()
         }
@@ -30,25 +50,26 @@ struct ContentView: View {
         )
     }
 
-    private var sidebar: some View {
-        List(AppSection.allCases, selection: $navigation.selectedSection) { section in
-            SidebarRowView(
-                section: section,
-                badgeCount: badgeStore.badgeCount(for: section)
-            )
-            .tag(section)
+    private func toggleSidebar() {
+        withAnimation(TaskifyTheme.Animation.smooth) {
+            navigation.toggleSidebar()
         }
-        .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(
-            min: TaskifyTheme.Layout.sidebarMinWidth,
-            ideal: TaskifyTheme.Layout.sidebarIdealWidth,
-            max: TaskifyTheme.Layout.sidebarMaxWidth
-        )
     }
+}
 
-    @ViewBuilder
-    private var detailContent: some View {
-        switch navigation.selectedSection {
+extension ContentView where DetailContent == DefaultSectionDetailView {
+    init(navigation: AppNavigationState, badgeStore: SidebarBadgeStore) {
+        self.init(navigation: navigation, badgeStore: badgeStore) { section in
+            DefaultSectionDetailView(section: section)
+        }
+    }
+}
+
+struct DefaultSectionDetailView: View {
+    let section: AppSection
+
+    var body: some View {
+        switch section {
         case .today:
             TodaySectionView()
         case .calendar:
@@ -58,28 +79,5 @@ struct ContentView: View {
         case .notes:
             NotesSectionView()
         }
-    }
-}
-
-private struct SidebarRowView: View {
-    let section: AppSection
-    let badgeCount: Int?
-
-    var body: some View {
-        HStack(spacing: TaskifyTheme.Spacing.xs) {
-            Label(section.title, systemImage: section.systemImage)
-                .font(TaskifyTheme.Typography.body)
-
-            Spacer(minLength: TaskifyTheme.Spacing.xs)
-
-            if let badgeCount {
-                Text("\(badgeCount)")
-                    .font(TaskifyTheme.Typography.sidebarBadge)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("\(badgeCount) items")
-            }
-        }
-        .padding(.vertical, 2)
-        .accessibilityHint("Shortcut \(section.shortcutLabel)")
     }
 }

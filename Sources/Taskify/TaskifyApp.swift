@@ -28,7 +28,8 @@ struct TaskifyApp: App {
                     badgeStore.stopObserving()
                 }
         }
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
         .defaultSize(
             width: TaskifyTheme.Layout.defaultWindowWidth,
             height: TaskifyTheme.Layout.defaultWindowHeight
@@ -39,6 +40,15 @@ struct TaskifyApp: App {
                     navigation.presentQuickAdd()
                 }
                 .keyboardShortcut("n", modifiers: .command)
+            }
+
+            CommandGroup(after: .sidebar) {
+                Button(ShellChromeCopy.sidebarToggleTitle(isSidebarVisible: navigation.isSidebarVisible)) {
+                    withAnimation(TaskifyTheme.Animation.smooth) {
+                        navigation.toggleSidebar()
+                    }
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
             }
 
             CommandMenu("Navigate") {
