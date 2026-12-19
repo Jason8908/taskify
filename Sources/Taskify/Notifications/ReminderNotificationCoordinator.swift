@@ -11,6 +11,7 @@ final class ReminderNotificationCoordinator {
     @ObservationIgnored private let notificationClient: any NotificationClient
     @ObservationIgnored private let nowProvider: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var reminderObservation: Task<Void, Never>?
     @ObservationIgnored private var taskObservation: Task<Void, Never>?
     @ObservationIgnored private var reconciliationTask: Task<Void, Never>?
@@ -35,17 +36,21 @@ final class ReminderNotificationCoordinator {
     }
 
     func start() {
+        startTask?.cancel()
         reminderObservation?.cancel()
         taskObservation?.cancel()
+        startTask = nil
         reminderObservation = nil
         taskObservation = nil
         queueActionHandler { [weak self] action in
             await self?.handle(action)
         }
-        Task { [weak self] in
+        startTask = Task { [weak self] in
             guard let self else { return }
             await actionHandlerTask?.value
+            guard !Task.isCancelled else { return }
             authorizationState = await notificationClient.authorizationState()
+            guard !Task.isCancelled else { return }
             observeReminders()
             observeTasks()
             await reconcileNow()
@@ -53,8 +58,10 @@ final class ReminderNotificationCoordinator {
     }
 
     func stop() {
+        startTask?.cancel()
         reminderObservation?.cancel()
         taskObservation?.cancel()
+        startTask = nil
         reminderObservation = nil
         taskObservation = nil
         queueActionHandler(nil)

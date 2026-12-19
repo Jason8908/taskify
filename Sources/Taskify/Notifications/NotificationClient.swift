@@ -154,11 +154,13 @@ private final class ReminderNotificationActionDelegate: NSObject, UNUserNotifica
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        defer { completionHandler() }
         guard
             let rawReminderId = response.notification.request.content.userInfo[SystemNotificationClient.reminderIdUserInfoKey] as? String,
             let reminderId = UUID(uuidString: rawReminderId)
-        else { return }
+        else {
+            completionHandler()
+            return
+        }
 
         let action: ReminderNotificationAction
         switch response.actionIdentifier {
@@ -167,15 +169,21 @@ private final class ReminderNotificationActionDelegate: NSObject, UNUserNotifica
         case SystemNotificationClient.snooze15MinActionIdentifier:
             action = .snooze15Minutes(reminderId: reminderId)
         default:
+            completionHandler()
             return
         }
 
         lock.lock()
         let handler = self.handler
         lock.unlock()
-        guard let handler else { return }
+        guard let handler else {
+            completionHandler()
+            return
+        }
+        nonisolated(unsafe) let finish = completionHandler
         Task {
             await handler(action)
+            finish()
         }
     }
 }
