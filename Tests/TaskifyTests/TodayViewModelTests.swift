@@ -158,6 +158,151 @@ struct TodayViewModelTests {
         #expect(viewModel.formattedDateSubtitle(locale: Locale(identifier: "en_US")) == "Friday, April 24")
     }
 
+    @Test("progress is hidden for an empty day and a day with only reminders")
+    @MainActor
+    func progressWithoutTasks() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = todayViewModelTestCalendar()
+        let now = todayViewModelTestDate(2026, 4, 24, hour: 14, calendar: calendar)
+        let viewModel = TodayViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+
+        #expect(viewModel.progress.completedCount == 0)
+        #expect(viewModel.progress.totalCount == 0)
+        #expect(viewModel.progress.fraction == 0)
+        #expect(!viewModel.progress.isVisible)
+        #expect(!viewModel.progress.isComplete)
+        #expect(viewModel.progress.label == "0 of 0 done")
+
+        try await database.reminders.create(Reminder(title: "Reminder only", remindAt: now, createdAt: now))
+        await viewModel.refresh()
+        #expect(viewModel.todayReminders.count == 1)
+        #expect(viewModel.progress.completedCount == 0)
+        #expect(viewModel.progress.totalCount == 0)
+        #expect(viewModel.progress.fraction == 0)
+        #expect(!viewModel.progress.isVisible)
+        #expect(!viewModel.progress.isComplete)
+        #expect(viewModel.progress.label == "0 of 0 done")
+    }
+
+    @Test("progress counts active and completed today tasks but excludes other tasks")
+    @MainActor
+    func partialProgress() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = todayViewModelTestCalendar()
+        let now = todayViewModelTestDate(2026, 4, 24, hour: 14, calendar: calendar)
+        let yesterday = todayViewModelTestDate(2026, 4, 23, hour: 12, calendar: calendar)
+        let tomorrow = todayViewModelTestDate(2026, 4, 25, hour: 12, calendar: calendar)
+        let tasks = [
+            TaskItem(title: "Overdue", dueAt: yesterday, createdAt: now),
+            TaskItem(title: "Due today", dueAt: DueDateFormatter.endOfDay(for: now, calendar: calendar), createdAt: now),
+            TaskItem(title: "Completed today", status: .done, completedAt: now, createdAt: now),
+            TaskItem(title: "Due tomorrow", dueAt: tomorrow, createdAt: now),
+            TaskItem(title: "Undated", createdAt: now),
+        ]
+        for task in tasks {
+            try await database.tasks.create(task)
+        }
+
+        let viewModel = TodayViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+
+        #expect(viewModel.overdueTasks.count == 1)
+        #expect(viewModel.dueTodayTasks.count == 1)
+        #expect(viewModel.completedTodayTasks.count == 1)
+        #expect(viewModel.progress.completedCount == 1)
+        #expect(viewModel.progress.totalCount == 3)
+        #expect(viewModel.progress.fraction == 1.0 / 3.0)
+        #expect(viewModel.progress.isVisible)
+        #expect(!viewModel.progress.isComplete)
+        #expect(viewModel.progress.label == "1 of 3 done")
+    }
+
+    @Test("progress is complete when all remaining overdue and due-today tasks are done")
+    @MainActor
+    func allTasksCompleteProgress() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = todayViewModelTestCalendar()
+        let now = todayViewModelTestDate(2026, 4, 24, hour: 14, calendar: calendar)
+        let overdue = TaskItem(
+            title: "Overdue",
+            dueAt: todayViewModelTestDate(2026, 4, 23, hour: 12, calendar: calendar),
+            createdAt: now)
+        let dueToday = TaskItem(
+            title: "Due today",
+            dueAt: DueDateFormatter.endOfDay(for: now, calendar: calendar),
+            createdAt: now)
+        try await database.tasks.create(overdue)
+        try await database.tasks.create(dueToday)
+
+        let viewModel = TodayViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+        _ = try #require(await viewModel.toggleCompletion(for: overdue))
+        _ = try #require(await viewModel.toggleCompletion(for: dueToday))
+        await viewModel.refresh()
+
+        #expect(viewModel.progress.completedCount == 2)
+        #expect(viewModel.progress.totalCount == 2)
+        #expect(viewModel.progress.fraction == 1.0)
+        #expect(viewModel.progress.isVisible)
+        #expect(viewModel.progress.isComplete)
+        #expect(viewModel.progress.label == "2 of 2 done")
+    }
+
+    @Test("undoing completion lowers progress without changing its total")
+    @MainActor
+    func undoCompletionProgress() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = todayViewModelTestCalendar()
+        let now = todayViewModelTestDate(2026, 4, 24, hour: 14, calendar: calendar)
+        let overdue = TaskItem(
+            title: "Overdue",
+            dueAt: todayViewModelTestDate(2026, 4, 23, hour: 12, calendar: calendar),
+            createdAt: now)
+        let dueToday = TaskItem(
+            title: "Due today",
+            dueAt: DueDateFormatter.endOfDay(for: now, calendar: calendar),
+            createdAt: now)
+        try await database.tasks.create(overdue)
+        try await database.tasks.create(dueToday)
+
+        let viewModel = TodayViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+        let completedOverdue = try #require(await viewModel.toggleCompletion(for: overdue))
+        _ = try #require(await viewModel.toggleCompletion(for: dueToday))
+        await viewModel.refresh()
+        let completeProgress = viewModel.progress
+        #expect(completeProgress.completedCount == 2)
+        #expect(completeProgress.totalCount == 2)
+        #expect(completeProgress.fraction == 1.0)
+        #expect(completeProgress.isComplete)
+
+        _ = try #require(await viewModel.toggleCompletion(for: completedOverdue))
+        await viewModel.refresh()
+        #expect(viewModel.progress.completedCount == completeProgress.completedCount - 1)
+        #expect(viewModel.progress.totalCount == completeProgress.totalCount)
+        #expect(viewModel.progress.fraction == 0.5)
+        #expect(viewModel.progress.isVisible)
+        #expect(!viewModel.progress.isComplete)
+        #expect(viewModel.progress.label == "1 of 2 done")
+    }
+
     @Test("today reminders filter and sort by time, and resolve linked task titles")
     @MainActor
     func remindersAndLinkedTasks() async throws {

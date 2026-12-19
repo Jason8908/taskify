@@ -80,6 +80,70 @@ struct DueDateFormatterTests {
         #expect(!completed.isOverdue)
     }
 
+    @Test("display style declutters overdue, upcoming, and completed dates")
+    func displayStyles() {
+        let calendar = dueDateTestCalendar()
+        let now = dueDate(2026, 4, 24, calendar: calendar)
+        let locale = Locale(identifier: "en_US_POSIX")
+
+        let yesterday = DueDateFormatter.format(
+            dueDate(2026, 4, 23, calendar: calendar),
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        let older = DueDateFormatter.format(
+            dueDate(2026, 4, 20, calendar: calendar),
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        #expect(yesterday.displayStyle == .overduePill)
+        #expect(older.displayStyle == .overduePill)
+
+        let today = DueDateFormatter.format(now, relativeTo: now, calendar: calendar, locale: locale)
+        #expect(today.displayStyle == .todayPill)
+
+        let tomorrow = DueDateFormatter.format(
+            dueDate(2026, 4, 25, calendar: calendar),
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        let futureSameYear = DueDateFormatter.format(
+            dueDate(2026, 5, 3, calendar: calendar),
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        let futureNextYear = DueDateFormatter.format(
+            dueDate(2027, 1, 5, calendar: calendar),
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        #expect(tomorrow.displayStyle == .inlinePlain)
+        #expect(futureSameYear.displayStyle == .inlinePlain)
+        #expect(futureNextYear.displayStyle == .inlinePlain)
+
+        let completedPast = DueDateFormatter.format(
+            dueDate(2026, 4, 23, calendar: calendar),
+            isCompleted: true,
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        let completedToday = DueDateFormatter.format(
+            now,
+            isCompleted: true,
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        let completedFuture = DueDateFormatter.format(
+            dueDate(2026, 4, 25, calendar: calendar),
+            isCompleted: true,
+            relativeTo: now,
+            calendar: calendar,
+            locale: locale)
+        #expect(completedPast.displayStyle == .inlinePlain)
+        #expect(completedToday.displayStyle == .inlinePlain)
+        #expect(completedFuture.displayStyle == .inlinePlain)
+    }
+
     @Test("end of day lies inside its calendar day half-open range")
     func endOfDayBoundary() {
         let calendar = dueDateTestCalendar()

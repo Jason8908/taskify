@@ -1,6 +1,19 @@
 import Foundation
 import Observation
 
+struct TodayProgress: Equatable, Hashable, Sendable {
+    let completedCount: Int
+    let totalCount: Int
+
+    var fraction: Double {
+        totalCount > 0 ? min(1, max(0, Double(completedCount) / Double(totalCount))) : 0
+    }
+
+    var isVisible: Bool { totalCount > 0 }
+    var isComplete: Bool { totalCount > 0 && completedCount >= totalCount }
+    var label: String { "\(completedCount) of \(totalCount) done" }
+}
+
 @Observable @MainActor
 final class TodayViewModel {
     private(set) var allTasks: [TaskItem] = []
@@ -129,6 +142,12 @@ final class TodayViewModel {
                 if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                 return lhs.id.uuidString < rhs.id.uuidString
             }
+    }
+
+    var progress: TodayProgress {
+        TodayProgress(
+            completedCount: completedTodayTasks.count,
+            totalCount: overdueTasks.count + dueTodayTasks.count + completedTodayTasks.count)
     }
 
     var remainingTaskCount: Int { overdueTasks.count + dueTodayTasks.count }

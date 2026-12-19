@@ -1,10 +1,24 @@
 import Foundation
 
+enum DueDateDisplayStyle: Equatable, Hashable, Sendable {
+    case overduePill
+    case todayPill
+    case inlinePlain
+}
+
 enum DueDateUrgency: Equatable, Hashable, Sendable {
     case overdue
     case today
     case upcoming
     case neutral
+
+    var displayStyle: DueDateDisplayStyle {
+        switch self {
+        case .overdue: .overduePill
+        case .today: .todayPill
+        case .upcoming, .neutral: .inlinePlain
+        }
+    }
 }
 
 struct FormattedDueDate: Equatable, Hashable, Sendable {
@@ -12,6 +26,7 @@ struct FormattedDueDate: Equatable, Hashable, Sendable {
     let urgency: DueDateUrgency
 
     var isOverdue: Bool { urgency == .overdue }
+    var displayStyle: DueDateDisplayStyle { urgency.displayStyle }
 }
 
 enum DueDateFormatter {
