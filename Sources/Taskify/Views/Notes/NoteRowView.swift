@@ -143,7 +143,7 @@ struct NoteRowView: View {
                         .foregroundStyle(
                             linkedTask.status == .done
                                 ? TaskifyTheme.Colors.textTertiary
-                                : TaskifyTheme.Colors.today.opacity(0.85)
+                                : TaskifyTheme.Colors.accent.opacity(0.85)
                         )
                         .accessibilityHidden(true)
 

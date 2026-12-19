@@ -53,9 +53,7 @@ struct TasksView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let selectedTask = viewModel.selectedTask {
-                Rectangle()
-                    .fill(TaskifyTheme.Colors.hairline)
-                    .frame(width: 1)
+                TaskifyHairline(.vertical)
 
                 TaskDetailInspectorView(
                     task: selectedTask,
@@ -152,7 +150,7 @@ struct TasksView: View {
         return HStack(spacing: TaskifyTheme.Spacing.xs + 2) {
             Image(systemName: "plus")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isQuickAddFocused ? Color.accentColor : TaskifyTheme.Colors.textTertiary)
+                .foregroundStyle(isQuickAddFocused ? TaskifyTheme.Colors.accent : TaskifyTheme.Colors.textTertiary)
                 .frame(width: 22, height: 22)
 
             TextField(
@@ -175,12 +173,12 @@ struct TasksView: View {
                 }
                 .buttonStyle(.plain)
                 .font(TaskifyTheme.Typography.caption.weight(.medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(TaskifyTheme.Colors.accent)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                        .fill(TaskifyTheme.Colors.todayFill)
+                        .fill(TaskifyTheme.Colors.accentFill)
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
@@ -195,7 +193,7 @@ struct TasksView: View {
             RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
                 .strokeBorder(
                     isQuickAddFocused
-                        ? Color.accentColor.opacity(0.45)
+                        ? TaskifyTheme.Colors.accent.opacity(0.45)
                         : TaskifyTheme.Colors.subtleBorder.opacity(0.7),
                     lineWidth: 1
                 )
@@ -335,20 +333,21 @@ private struct TaskFilterSegmentedControl: View {
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                                    .fill(selectedFill)
+                                    .fill(TaskifyTheme.Colors.elevatedSurface)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                                            .strokeBorder(selectedBorder, lineWidth: 0.75)
+                                            .strokeBorder(TaskifyTheme.Colors.subtleBorder, lineWidth: 0.75)
                                     )
+                                    .taskifyTopRim(cornerRadius: TaskifyTheme.Radius.small)
                                     .shadow(
-                                        color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.06),
-                                        radius: 1.5,
-                                        y: 0.5
+                                        color: TaskifyTheme.Elevation.subtle.color(for: colorScheme),
+                                        radius: TaskifyTheme.Elevation.subtle.radius,
+                                        y: TaskifyTheme.Elevation.subtle.y
                                     )
                                     .matchedGeometryEffect(id: "selectedFilter", in: pillNamespace)
                             } else if isHovered {
                                 RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                                    .fill(Color.primary.opacity(0.04))
+                                    .fill(TaskifyTheme.Colors.hoverFill.opacity(0.7))
                             }
                         }
                         .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
@@ -369,16 +368,8 @@ private struct TaskFilterSegmentedControl: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
-                .strokeBorder(TaskifyTheme.Colors.subtleBorder.opacity(0.6), lineWidth: 0.75)
+                .strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 0.75)
         )
         .fixedSize(horizontal: true, vertical: true)
-    }
-
-    private var selectedFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.11) : TaskifyTheme.Colors.surface
-    }
-
-    private var selectedBorder: Color {
-        colorScheme == .dark ? Color.white.opacity(0.1) : TaskifyTheme.Colors.subtleBorder
     }
 }

@@ -26,6 +26,10 @@ struct EmptyStateView: View {
             ZStack {
                 Circle()
                     .fill(TaskifyTheme.Colors.subtleFill)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 1)
+                    )
                     .frame(width: 52, height: 52)
 
                 Image(systemName: systemImage)
@@ -37,6 +41,7 @@ struct EmptyStateView: View {
             VStack(spacing: TaskifyTheme.Spacing.xxs + 2) {
                 Text(title)
                     .font(TaskifyTheme.Typography.sectionTitle)
+                    .tracking(TaskifyTheme.Tracking.snug)
                     .foregroundStyle(TaskifyTheme.Colors.textPrimary)
 
                 Text(message)

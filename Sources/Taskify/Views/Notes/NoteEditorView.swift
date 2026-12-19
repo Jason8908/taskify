@@ -239,7 +239,7 @@ struct NoteEditorView: View {
 
     private var linkPillForeground: Color {
         if linkedTask != nil {
-            TaskifyTheme.Colors.today
+            TaskifyTheme.Colors.accent
         } else if isLinkHovered {
             TaskifyTheme.Colors.textPrimary
         } else {
@@ -249,7 +249,7 @@ struct NoteEditorView: View {
 
     private var linkPillBackground: Color {
         if linkedTask != nil {
-            isLinkHovered ? Color.accentColor.opacity(0.16) : TaskifyTheme.Colors.todayFill
+            isLinkHovered ? TaskifyTheme.Colors.accentHoverFill : TaskifyTheme.Colors.accentFill
         } else if isLinkHovered {
             TaskifyTheme.Colors.hoverFill
         } else {
@@ -258,7 +258,7 @@ struct NoteEditorView: View {
     }
 
     private var linkPillBorder: Color {
-        linkedTask != nil ? TaskifyTheme.Colors.today.opacity(0.22) : .clear
+        linkedTask != nil ? TaskifyTheme.Colors.accentBorder : .clear
     }
 
     private var deleteButton: some View {

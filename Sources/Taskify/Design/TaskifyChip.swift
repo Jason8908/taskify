@@ -6,13 +6,20 @@ struct TaskifyChipTone {
 
     static let neutral = TaskifyChipTone(
         foreground: TaskifyTheme.Colors.textPrimary,
-        background: Color.primary.opacity(0.09)
+        background: TaskifyTheme.Colors.neutralFill
     )
 
     static let accent = TaskifyChipTone(
-        foreground: TaskifyTheme.Colors.today,
-        background: TaskifyTheme.Colors.todayFill
+        foreground: TaskifyTheme.Colors.accent,
+        background: TaskifyTheme.Colors.accentFill
     )
+
+    static func forSection(_ section: AppSection) -> TaskifyChipTone {
+        TaskifyChipTone(
+            foreground: section == .today ? TaskifyTheme.Colors.todayText : section.accentColor,
+            background: section.accentFill
+        )
+    }
 
     static func forStatus(_ status: TaskStatus) -> TaskifyChipTone {
         switch status {
@@ -38,7 +45,7 @@ struct TaskifyChipTone {
         case .low:
             TaskifyChipTone(
                 foreground: TaskifyTheme.Colors.priorityLow,
-                background: Color.primary.opacity(0.09)
+                background: TaskifyTheme.Colors.priorityLowFill
             )
         case .medium:
             TaskifyChipTone(
@@ -68,7 +75,7 @@ struct TaskifyChip<Leading: View>: View {
         title: String,
         isSelected: Bool,
         activeForeground: Color = TaskifyTheme.Colors.textPrimary,
-        activeBackground: Color = Color.primary.opacity(0.09),
+        activeBackground: Color = TaskifyTheme.Colors.neutralFill,
         @ViewBuilder leading: () -> Leading,
         action: @escaping () -> Void
     ) {
@@ -138,7 +145,7 @@ struct TaskifyChip<Leading: View>: View {
     }
 
     private var borderColor: Color {
-        isSelected ? activeForeground.opacity(0.22) : .clear
+        isSelected ? activeForeground.opacity(0.24) : .clear
     }
 }
 
@@ -147,7 +154,7 @@ extension TaskifyChip where Leading == EmptyView {
         title: String,
         isSelected: Bool,
         activeForeground: Color = TaskifyTheme.Colors.textPrimary,
-        activeBackground: Color = Color.primary.opacity(0.09),
+        activeBackground: Color = TaskifyTheme.Colors.neutralFill,
         action: @escaping () -> Void
     ) {
         self.init(

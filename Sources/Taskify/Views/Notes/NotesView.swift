@@ -72,9 +72,7 @@ struct NotesView: View {
                 .frame(width: Self.listColumnWidth)
                 .frame(maxHeight: .infinity)
 
-            Rectangle()
-                .fill(TaskifyTheme.Colors.hairline)
-                .frame(width: 1)
+            TaskifyHairline(.vertical)
 
             editorColumn
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,7 +180,7 @@ struct NotesView: View {
         HStack(spacing: TaskifyTheme.Spacing.xs) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isSearchFocused ? Color.accentColor : TaskifyTheme.Colors.textTertiary)
+                .foregroundStyle(isSearchFocused ? TaskifyTheme.Colors.accent : TaskifyTheme.Colors.textTertiary)
                 .accessibilityHidden(true)
 
             TextField(
@@ -231,7 +229,7 @@ struct NotesView: View {
             RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
                 .strokeBorder(
                     isSearchFocused
-                        ? Color.accentColor.opacity(0.45)
+                        ? TaskifyTheme.Colors.accent.opacity(0.45)
                         : TaskifyTheme.Colors.subtleBorder.opacity(0.7),
                     lineWidth: 1
                 )

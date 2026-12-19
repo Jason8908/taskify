@@ -19,6 +19,7 @@ struct TaskifyApp: App {
     var body: some Scene {
         WindowGroup("Taskify") {
             ContentView(navigation: navigation, badgeStore: badgeStore)
+                .tint(TaskifyTheme.Colors.accent)
                 .environment(\.appDatabase, database)
                 .onAppear {
                     badgeStore.startObserving(database: database)

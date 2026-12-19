@@ -28,11 +28,12 @@ struct SectionHeaderView<Trailing: View>: View {
                     HStack(alignment: .firstTextBaseline, spacing: TaskifyTheme.Spacing.xs) {
                         Text(title)
                             .font(TaskifyTheme.Typography.pageTitle)
+                            .tracking(TaskifyTheme.Tracking.tight)
                             .foregroundStyle(TaskifyTheme.Colors.textPrimary)
 
                         if let count {
                             Text("\(count)")
-                                .font(TaskifyTheme.Typography.callout.weight(.medium).monospacedDigit())
+                                .font(TaskifyTheme.Typography.sidebarBadge)
                                 .foregroundStyle(TaskifyTheme.Colors.textTertiary)
                         }
                     }

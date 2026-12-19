@@ -70,9 +70,7 @@ struct TodayView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let selectedTask = viewModel.selectedTask {
-                Rectangle()
-                    .fill(TaskifyTheme.Colors.hairline)
-                    .frame(width: 1)
+                TaskifyHairline(.vertical)
 
                 TaskDetailInspectorView(
                     task: selectedTask,
@@ -169,7 +167,7 @@ struct TodayView: View {
         return HStack(spacing: TaskifyTheme.Spacing.xs + 2) {
             Image(systemName: "plus")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isQuickAddFocused ? Color.accentColor : TaskifyTheme.Colors.textTertiary)
+                .foregroundStyle(isQuickAddFocused ? TaskifyTheme.Colors.accent : TaskifyTheme.Colors.textTertiary)
                 .frame(width: 22, height: 22)
 
             TextField(
@@ -192,12 +190,12 @@ struct TodayView: View {
                 }
                 .buttonStyle(.plain)
                 .font(TaskifyTheme.Typography.caption.weight(.medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(TaskifyTheme.Colors.accent)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                        .fill(TaskifyTheme.Colors.todayFill)
+                        .fill(TaskifyTheme.Colors.accentFill)
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
@@ -212,7 +210,7 @@ struct TodayView: View {
             RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
                 .strokeBorder(
                     isQuickAddFocused
-                        ? Color.accentColor.opacity(0.45)
+                        ? TaskifyTheme.Colors.accent.opacity(0.45)
                         : TaskifyTheme.Colors.subtleBorder.opacity(0.7),
                     lineWidth: 1
                 )

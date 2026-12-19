@@ -39,6 +39,24 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var keyEquivalent: KeyEquivalent { KeyEquivalent(shortcutCharacter) }
 
+    var accentColor: Color {
+        switch self {
+        case .today: TaskifyTheme.Colors.today
+        case .calendar: TaskifyTheme.Colors.calendar
+        case .tasks: TaskifyTheme.Colors.tasks
+        case .notes: TaskifyTheme.Colors.notes
+        }
+    }
+
+    var accentFill: Color {
+        switch self {
+        case .today: TaskifyTheme.Colors.todayFill
+        case .calendar: TaskifyTheme.Colors.calendarFill
+        case .tasks: TaskifyTheme.Colors.tasksFill
+        case .notes: TaskifyTheme.Colors.notesFill
+        }
+    }
+
     static func fromShortcut(_ character: Character) -> AppSection? {
         allCases.first { $0.shortcutCharacter == character }
     }

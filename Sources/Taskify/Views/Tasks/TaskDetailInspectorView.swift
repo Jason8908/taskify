@@ -91,7 +91,7 @@ struct TaskDetailInspectorView: View {
             footerBar
         }
         .frame(maxHeight: .infinity)
-        .background(TaskifyTheme.Colors.canvas)
+        .background(TaskifyTheme.Colors.inspector)
         .onChange(of: draftTitle) { _, newValue in
             if newValue.contains(where: \.isNewline) {
                 let sanitized = newValue
@@ -222,7 +222,7 @@ struct TaskDetailInspectorView: View {
             )
             .textFieldStyle(.plain)
             .font(TaskifyTheme.Typography.body)
-            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            .foregroundStyle(TaskifyTheme.Colors.textSecondary)
             .lineSpacing(3)
             .lineLimit(3...12)
             .focused($focusedField, equals: .details)
@@ -373,12 +373,12 @@ struct TaskDetailInspectorView: View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.sm) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Created \(formattedTimestamp(task.createdAt))")
-                    .font(.caption)
+                    .font(TaskifyTheme.Typography.monoMeta)
                     .foregroundStyle(TaskifyTheme.Colors.textTertiary)
 
                 if let completedAt = task.completedAt {
                     Text("Completed \(formattedTimestamp(completedAt))")
-                        .font(.caption)
+                        .font(TaskifyTheme.Typography.monoMeta)
                         .foregroundStyle(TaskifyTheme.Colors.textTertiary)
                 }
             }

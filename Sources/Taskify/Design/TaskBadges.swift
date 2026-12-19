@@ -46,7 +46,7 @@ struct TaskStatusIcon: View {
                     .fill(TaskifyTheme.Colors.done)
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.52, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(TaskifyTheme.Colors.doneCheckmark)
             }
         }
         .frame(width: size, height: size)
@@ -118,7 +118,7 @@ struct TaskPriorityIndicator: View {
         HStack(alignment: .bottom, spacing: 1.5) {
             ForEach(1...3, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 1, style: .continuous)
-                    .fill(level <= priority.rawValue ? activeColor : Color.primary.opacity(0.14))
+                    .fill(level <= priority.rawValue ? activeColor : TaskifyTheme.Colors.subtleBorder)
                     .frame(width: 2, height: CGFloat(level * 3 + 1))
             }
         }
@@ -185,7 +185,7 @@ struct DueDatePill: View {
     private var foregroundColor: Color {
         switch formatted.urgency {
         case .overdue: TaskifyTheme.Colors.overdue
-        case .today: TaskifyTheme.Colors.today
+        case .today: TaskifyTheme.Colors.todayText
         case .upcoming: TaskifyTheme.Colors.textSecondary
         case .neutral: TaskifyTheme.Colors.textTertiary
         }
@@ -196,7 +196,7 @@ struct DueDatePill: View {
         case .overdue: TaskifyTheme.Colors.overdueFill
         case .today: TaskifyTheme.Colors.todayFill
         case .upcoming: TaskifyTheme.Colors.subtleFill
-        case .neutral: Color.primary.opacity(0.03)
+        case .neutral: TaskifyTheme.Colors.subtleFill.opacity(0.7)
         }
     }
 
