@@ -4,10 +4,16 @@ import Observation
 final class AppNavigationState {
     var selectedSection: AppSection = .today
     var isQuickAddPresented: Bool = false
+    var isSidebarVisible: Bool = true
 
-    init(selectedSection: AppSection = .today, isQuickAddPresented: Bool = false) {
+    init(
+        selectedSection: AppSection = .today,
+        isQuickAddPresented: Bool = false,
+        isSidebarVisible: Bool = true
+    ) {
         self.selectedSection = selectedSection
         self.isQuickAddPresented = isQuickAddPresented
+        self.isSidebarVisible = isSidebarVisible
     }
 
     func select(_ section: AppSection) {
@@ -20,5 +26,9 @@ final class AppNavigationState {
 
     func dismissQuickAdd() {
         isQuickAddPresented = false
+    }
+
+    func toggleSidebar() {
+        isSidebarVisible.toggle()
     }
 }

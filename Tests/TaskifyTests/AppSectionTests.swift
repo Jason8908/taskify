@@ -26,12 +26,13 @@ struct AppSectionTests {
         #expect(AppSection.fromShortcut("a") == nil)
     }
 
-    @Test("navigation state selects sections and presents or dismisses quick add")
+    @Test("navigation state selects sections, toggles sidebar, and presents or dismisses quick add")
     @MainActor
     func navigationState() {
         let state = AppNavigationState()
         #expect(state.selectedSection == .today)
         #expect(!state.isQuickAddPresented)
+        #expect(state.isSidebarVisible)
 
         state.select(.notes)
         state.presentQuickAdd()
@@ -41,8 +42,18 @@ struct AppSectionTests {
         state.dismissQuickAdd()
         #expect(!state.isQuickAddPresented)
 
-        let initialized = AppNavigationState(selectedSection: .calendar, isQuickAddPresented: true)
+        state.toggleSidebar()
+        #expect(!state.isSidebarVisible)
+        state.toggleSidebar()
+        #expect(state.isSidebarVisible)
+
+        let initialized = AppNavigationState(
+            selectedSection: .calendar,
+            isQuickAddPresented: true,
+            isSidebarVisible: false
+        )
         #expect(initialized.selectedSection == .calendar)
         #expect(initialized.isQuickAddPresented)
+        #expect(!initialized.isSidebarVisible)
     }
 }
