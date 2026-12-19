@@ -269,6 +269,47 @@ struct TasksViewModelTests {
         try await database.tasks.delete(id: unselected.id)
         await waitForViewModel(viewModel) { $0.selectedTaskId == nil && $0.selectedTask == nil }
     }
+
+    @Test("task-attached reminders are created, sorted, snoozed, dismissed, and deleted")
+    @MainActor
+    func reminderActions() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = tasksViewModelTestCalendar()
+        let now = tasksViewModelTestDate(2026, 4, 24, hour: 12, calendar: calendar)
+        let task = TaskItem(title: "Task title", createdAt: now)
+        try await database.tasks.create(task)
+        let first = Reminder(taskId: task.id, title: "First", remindAt: now.addingTimeInterval(7200), createdAt: now)
+        let second = Reminder(taskId: task.id, title: "Second", remindAt: now.addingTimeInterval(3600), createdAt: now)
+        let dismissed = Reminder(taskId: task.id, title: "Hidden", remindAt: now, isDismissed: true, createdAt: now)
+        for reminder in [first, second, dismissed] { try await database.reminders.create(reminder) }
+
+        let viewModel = TasksViewModel(
+            store: database.tasks,
+            nowProvider: { now },
+            calendar: calendar,
+            reminderStore: database.reminders)
+        await viewModel.refresh()
+        #expect(viewModel.activeReminders(for: task.id).map(\.id) == [second.id, first.id])
+
+        let added = try #require(await viewModel.addReminder(for: task.id, title: "  Custom  ", remindAt: now.addingTimeInterval(1800)))
+        #expect(added.title == "Custom")
+        #expect(added.taskId == task.id)
+        let fallbackTitle = try #require(await viewModel.addReminder(for: task.id, remindAt: now.addingTimeInterval(900)))
+        #expect(fallbackTitle.title == "Task title")
+        #expect(viewModel.allReminders.contains(where: { $0.id == fallbackTitle.id }))
+
+        let snoozed = try #require(await viewModel.snoozeReminder(id: added.id, preset: .in1Hour))
+        #expect(snoozed.remindAt == now.addingTimeInterval(3600))
+        #expect(snoozed.firedAt == nil)
+        #expect(!snoozed.isDismissed)
+        let hidden = try #require(await viewModel.dismissReminder(id: fallbackTitle.id))
+        #expect(hidden.isDismissed)
+        #expect(!viewModel.activeReminders(for: task.id).contains(where: { $0.id == fallbackTitle.id }))
+
+        await viewModel.deleteReminder(id: added.id)
+        #expect(try await database.reminders.fetch(id: added.id) == nil)
+        #expect(!viewModel.allReminders.contains(where: { $0.id == added.id }))
+    }
 }
 
 @MainActor

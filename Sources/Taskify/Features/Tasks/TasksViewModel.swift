@@ -38,22 +38,27 @@ enum TaskDuePreset: String, CaseIterable, Identifiable, Hashable, Sendable {
 @Observable @MainActor
 final class TasksViewModel {
     private(set) var allTasks: [TaskItem] = []
+    private(set) var allReminders: [Reminder] = []
     var filter: TaskFilter = .active
     var selectedTaskId: UUID?
     var quickAddTitle = ""
     private(set) var errorMessage: String?
 
     @ObservationIgnored private let store: any TaskStoreProtocol
+    @ObservationIgnored private let reminderStore: (any ReminderStoreProtocol)?
     @ObservationIgnored private let nowProvider: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var observationTask: Task<Void, Never>?
+    @ObservationIgnored private var reminderObservationTask: Task<Void, Never>?
 
     init(
         store: any TaskStoreProtocol,
         nowProvider: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        reminderStore: (any ReminderStoreProtocol)? = nil
     ) {
         self.store = store
+        self.reminderStore = reminderStore
         self.nowProvider = nowProvider
         self.calendar = calendar
     }
@@ -75,16 +80,37 @@ final class TasksViewModel {
                 // The database observation ends when its stream fails.
             }
         }
+
+        if let reminderStore {
+            let reminderStream = reminderStore.observeAll()
+            reminderObservationTask = Task { [weak self] in
+                do {
+                    for try await reminders in reminderStream {
+                        guard !Task.isCancelled, let self else { return }
+                        self.allReminders = reminders
+                    }
+                } catch {
+                    // The database observation ends when its stream fails.
+                }
+            }
+        }
     }
 
     func stopObserving() {
         observationTask?.cancel()
+        reminderObservationTask?.cancel()
         observationTask = nil
+        reminderObservationTask = nil
     }
 
     func refresh() async {
         do {
             allTasks = try await store.fetchAll()
+            if let reminderStore {
+                allReminders = try await reminderStore.fetchAll()
+            } else {
+                allReminders = []
+            }
             reconcileSelection()
             errorMessage = nil
         } catch {
@@ -277,6 +303,105 @@ final class TasksViewModel {
         } catch {
             errorMessage = "Could not delete task. Please try again."
         }
+    }
+
+    // MARK: Reminders
+
+    func activeReminders(for taskId: UUID) -> [Reminder] {
+        allReminders
+            .filter { $0.taskId == taskId && !$0.isDismissed }
+            .sorted(by: reminderComesFirst)
+    }
+
+    @discardableResult
+    func addReminder(for taskId: UUID, title: String? = nil, remindAt: Date) async -> Reminder? {
+        guard let reminderStore else { return nil }
+        let task: TaskItem?
+        if let cachedTask = allTasks.first(where: { $0.id == taskId }) {
+            task = cachedTask
+        } else {
+            task = try? await store.fetch(id: taskId)
+        }
+        guard let task else {
+            errorMessage = "Task could not be found."
+            return nil
+        }
+        let reminderTitle = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTitle = reminderTitle.isEmpty
+            ? task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            : reminderTitle
+        guard !resolvedTitle.isEmpty else { return nil }
+
+        do {
+            let reminder = try await reminderStore.create(Reminder(
+                taskId: taskId,
+                title: resolvedTitle,
+                remindAt: remindAt,
+                createdAt: nowProvider()))
+            replaceReminderInState(reminder)
+            errorMessage = nil
+            return reminder
+        } catch {
+            errorMessage = "Could not save reminder. Please try again."
+            return nil
+        }
+    }
+
+    @discardableResult
+    func snoozeReminder(id: UUID, preset: ReminderSnoozePreset) async -> Reminder? {
+        guard let reminderStore else { return nil }
+        do {
+            guard var reminder = try await reminderStore.fetch(id: id) else {
+                errorMessage = "Reminder could not be found."
+                return nil
+            }
+            reminder.remindAt = preset.targetDate(from: nowProvider(), calendar: calendar)
+            reminder.firedAt = nil
+            reminder.isDismissed = false
+            let updated = try await reminderStore.update(reminder)
+            replaceReminderInState(updated)
+            errorMessage = nil
+            return updated
+        } catch {
+            errorMessage = "Could not snooze reminder. Please try again."
+            return nil
+        }
+    }
+
+    @discardableResult
+    func dismissReminder(id: UUID) async -> Reminder? {
+        guard let reminderStore else { return nil }
+        do {
+            let dismissed = try await reminderStore.dismiss(id: id)
+            replaceReminderInState(dismissed)
+            errorMessage = nil
+            return dismissed
+        } catch {
+            errorMessage = "Could not dismiss reminder. Please try again."
+            return nil
+        }
+    }
+
+    func deleteReminder(id: UUID) async {
+        guard let reminderStore else { return }
+        do {
+            try await reminderStore.delete(id: id)
+            allReminders.removeAll { $0.id == id }
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not delete reminder. Please try again."
+        }
+    }
+
+    private func replaceReminderInState(_ reminder: Reminder) {
+        allReminders.removeAll { $0.id == reminder.id }
+        allReminders.append(reminder)
+    }
+
+    private func reminderComesFirst(_ lhs: Reminder, _ rhs: Reminder) -> Bool {
+        if lhs.remindAt != rhs.remindAt { return lhs.remindAt < rhs.remindAt }
+        if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+        return lhs.id.uuidString < rhs.id.uuidString
     }
 
     private func taskForEditing(id: UUID) async -> TaskItem? {

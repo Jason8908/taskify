@@ -7,10 +7,16 @@ struct TaskifyApp: App {
     private let database: AppDatabase
     @ViewState private var navigation = AppNavigationState()
     @ViewState private var badgeStore = SidebarBadgeStore()
+    @ViewState private var reminderCoordinator: ReminderNotificationCoordinator
 
     init() {
         do {
-            database = try AppDatabase.openDefault()
+            let openedDatabase = try AppDatabase.openDefault()
+            database = openedDatabase
+            _reminderCoordinator = ViewState(
+                wrappedValue: ReminderNotificationCoordinator(
+                    reminderStore: openedDatabase.reminders,
+                    taskStore: openedDatabase.tasks))
         } catch {
             fatalError("Failed to open Taskify database: \(error)")
         }
@@ -21,11 +27,14 @@ struct TaskifyApp: App {
             ContentView(navigation: navigation, badgeStore: badgeStore)
                 .tint(TaskifyTheme.Colors.accent)
                 .environment(\.appDatabase, database)
+                .environment(\.reminderCoordinator, reminderCoordinator)
                 .onAppear {
                     badgeStore.startObserving(database: database)
+                    reminderCoordinator.start()
                 }
                 .onDisappear {
                     badgeStore.stopObserving()
+                    reminderCoordinator.stop()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -40,6 +49,11 @@ struct TaskifyApp: App {
                     navigation.presentQuickAdd()
                 }
                 .keyboardShortcut("n", modifiers: .command)
+
+                Button("New Reminder") {
+                    navigation.presentQuickAddReminder()
+                }
+                .keyboardShortcut("r", modifiers: [.shift, .command])
             }
 
             CommandGroup(after: .sidebar) {
@@ -75,9 +89,18 @@ private struct AppDatabaseEnvironmentKey: EnvironmentKey {
     static let defaultValue: AppDatabase? = nil
 }
 
+private struct ReminderCoordinatorEnvironmentKey: EnvironmentKey {
+    static let defaultValue: ReminderNotificationCoordinator? = nil
+}
+
 extension EnvironmentValues {
     var appDatabase: AppDatabase? {
         get { self[AppDatabaseEnvironmentKey.self] }
         set { self[AppDatabaseEnvironmentKey.self] = newValue }
+    }
+
+    var reminderCoordinator: ReminderNotificationCoordinator? {
+        get { self[ReminderCoordinatorEnvironmentKey.self] }
+        set { self[ReminderCoordinatorEnvironmentKey.self] = newValue }
     }
 }

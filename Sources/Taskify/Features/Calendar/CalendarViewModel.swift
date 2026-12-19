@@ -379,6 +379,65 @@ final class CalendarViewModel {
         }
     }
 
+    func activeReminders(for taskId: UUID) -> [Reminder] {
+        allReminders
+            .filter { $0.taskId == taskId && !$0.isDismissed }
+            .sorted(by: reminderComesFirst)
+    }
+
+    @discardableResult
+    func addReminder(for taskId: UUID, title: String? = nil, remindAt: Date) async -> Reminder? {
+        let task: TaskItem?
+        if let cachedTask = allTasks.first(where: { $0.id == taskId }) {
+            task = cachedTask
+        } else {
+            task = try? await taskStore.fetch(id: taskId)
+        }
+        guard let task else {
+            errorMessage = "Task could not be found."
+            return nil
+        }
+        let requestedTitle = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let reminderTitle = requestedTitle.isEmpty
+            ? task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            : requestedTitle
+        guard !reminderTitle.isEmpty else { return nil }
+
+        do {
+            let reminder = try await reminderStore.create(Reminder(
+                taskId: taskId,
+                title: reminderTitle,
+                remindAt: remindAt,
+                createdAt: nowProvider()))
+            replaceReminder(reminder)
+            errorMessage = nil
+            return reminder
+        } catch {
+            errorMessage = "Could not save reminder. Please try again."
+            return nil
+        }
+    }
+
+    @discardableResult
+    func snoozeReminder(id: UUID, preset: ReminderSnoozePreset) async -> Reminder? {
+        do {
+            guard var reminder = try await reminderStore.fetch(id: id) else {
+                errorMessage = "Reminder could not be found."
+                return nil
+            }
+            reminder.remindAt = preset.targetDate(from: nowProvider(), calendar: calendar)
+            reminder.firedAt = nil
+            reminder.isDismissed = false
+            let updated = try await reminderStore.update(reminder)
+            replaceReminder(updated)
+            errorMessage = nil
+            return updated
+        } catch {
+            errorMessage = "Could not snooze reminder. Please try again."
+            return nil
+        }
+    }
+
     @discardableResult
     func dismissReminder(id: UUID) async -> Reminder? {
         do {
@@ -389,6 +448,16 @@ final class CalendarViewModel {
         } catch {
             errorMessage = "Could not dismiss reminder. Please try again."
             return nil
+        }
+    }
+
+    func deleteReminder(id: UUID) async {
+        do {
+            try await reminderStore.delete(id: id)
+            replaceReminders(with: allReminders.filter { $0.id != id })
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not delete reminder. Please try again."
         }
     }
 

@@ -480,6 +480,46 @@ struct TodayViewModelTests {
         await viewModel.refresh()
         #expect(viewModel.selectedTaskId == nil)
     }
+
+    @Test("task reminders update active state immediately through add, snooze, dismiss, and delete")
+    @MainActor
+    func taskReminderActions() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = todayViewModelTestCalendar()
+        let now = todayViewModelTestDate(2026, 4, 24, hour: 12, calendar: calendar)
+        let task = TaskItem(title: "Today task", createdAt: now)
+        try await database.tasks.create(task)
+        let viewModel = TodayViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+
+        let added = try #require(await viewModel.addReminder(for: task.id, remindAt: now.addingTimeInterval(3600)))
+        #expect(added.title == "Today task")
+        #expect(added.taskId == task.id)
+        #expect(viewModel.activeReminders(for: task.id).map(\.id) == [added.id])
+        #expect(viewModel.todayReminders.map(\.id) == [added.id])
+
+        var fired = added
+        fired.firedAt = now
+        fired.isDismissed = true
+        _ = try await database.reminders.update(fired)
+        let snoozed = try #require(await viewModel.snoozeReminder(id: added.id, preset: .in15Minutes))
+        #expect(snoozed.remindAt == now.addingTimeInterval(15 * 60))
+        #expect(snoozed.firedAt == nil)
+        #expect(!snoozed.isDismissed)
+        #expect(viewModel.activeReminders(for: task.id).map(\.id) == [added.id])
+
+        #expect(await viewModel.dismissReminder(id: added.id)?.isDismissed == true)
+        #expect(viewModel.activeReminders(for: task.id).isEmpty)
+        #expect(viewModel.todayReminders.isEmpty)
+        let removable = try #require(await viewModel.addReminder(for: task.id, title: "Remove", remindAt: now.addingTimeInterval(7200)))
+        await viewModel.deleteReminder(id: removable.id)
+        #expect(try await database.reminders.fetch(id: removable.id) == nil)
+        #expect(!viewModel.allReminders.contains(where: { $0.id == removable.id }))
+    }
 }
 
 @MainActor

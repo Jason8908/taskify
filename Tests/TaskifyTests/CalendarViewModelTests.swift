@@ -340,6 +340,48 @@ struct CalendarViewModelTests {
         #expect(await viewModel.updateTitle("Renamed again", for: task.id)?.title == "Renamed again")
         #expect(viewModel.errorMessage == nil)
     }
+
+    @Test("task reminders immediately reindex selected and future calendar days")
+    @MainActor
+    func taskReminderActionsReindexDays() async throws {
+        let database = try AppDatabase.inMemory()
+        let calendar = calendarTestCalendar()
+        let now = calendarTestDate(2026, 4, 24, hour: 14, minute: 30, calendar: calendar)
+        let task = TaskItem(title: "Calendar task", createdAt: now)
+        try await database.tasks.create(task)
+        let viewModel = CalendarViewModel(
+            taskStore: database.tasks,
+            reminderStore: database.reminders,
+            nowProvider: { now },
+            calendar: calendar)
+        await viewModel.refresh()
+
+        let added = try #require(await viewModel.addReminder(for: task.id, title: "  Check in  ", remindAt: now.addingTimeInterval(3600)))
+        #expect(added.title == "Check in")
+        #expect(viewModel.activeReminders(for: task.id).map(\.id) == [added.id])
+        #expect(viewModel.selectedDayReminders.map(\.id) == [added.id])
+
+        var fired = added
+        fired.firedAt = now
+        fired.isDismissed = true
+        _ = try await database.reminders.update(fired)
+        let snoozed = try #require(await viewModel.snoozeReminder(id: added.id, preset: .tomorrowMorning9AM))
+        let tomorrow = calendarTestDate(2026, 4, 25, hour: 9, calendar: calendar)
+        #expect(snoozed.remindAt == tomorrow)
+        #expect(snoozed.firedAt == nil)
+        #expect(!snoozed.isDismissed)
+        #expect(viewModel.daySummary(for: now).reminders.isEmpty)
+        #expect(viewModel.daySummary(for: tomorrow).reminders.map(\.id) == [added.id])
+        #expect(viewModel.activeReminders(for: task.id).map(\.id) == [added.id])
+
+        #expect(await viewModel.dismissReminder(id: added.id)?.isDismissed == true)
+        #expect(viewModel.daySummary(for: tomorrow).reminders.isEmpty)
+        let removable = try #require(await viewModel.addReminder(for: task.id, remindAt: now.addingTimeInterval(7200)))
+        #expect(viewModel.daySummary(for: now).reminders.map(\.id) == [removable.id])
+        await viewModel.deleteReminder(id: removable.id)
+        #expect(try await database.reminders.fetch(id: removable.id) == nil)
+        #expect(viewModel.daySummary(for: now).reminders.isEmpty)
+    }
 }
 
 @MainActor

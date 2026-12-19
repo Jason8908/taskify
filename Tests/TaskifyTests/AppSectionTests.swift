@@ -56,4 +56,37 @@ struct AppSectionTests {
         #expect(initialized.isQuickAddPresented)
         #expect(!initialized.isSidebarVisible)
     }
+
+    @Test("reminder quick-add state carries context and excludes the task quick-add modal")
+    @MainActor
+    func reminderQuickAddNavigation() {
+        let state = AppNavigationState()
+        let initialDate = Date(timeIntervalSince1970: 1_800_000_000)
+        let taskId = UUID()
+
+        state.presentQuickAddReminder(initialDate: initialDate, taskId: taskId)
+        #expect(state.isQuickAddReminderPresented)
+        #expect(!state.isQuickAddPresented)
+        #expect(state.isAnyModalPresented)
+        #expect(state.quickAddReminderInitialDate == initialDate)
+        #expect(state.quickAddReminderInitialTaskId == taskId)
+
+        state.presentQuickAdd()
+        #expect(state.isQuickAddPresented)
+        #expect(!state.isQuickAddReminderPresented)
+        #expect(state.quickAddReminderInitialDate == nil)
+        #expect(state.quickAddReminderInitialTaskId == nil)
+        #expect(state.isAnyModalPresented)
+
+        state.presentQuickAddReminder()
+        #expect(!state.isQuickAddPresented)
+        #expect(state.isQuickAddReminderPresented)
+        #expect(state.quickAddReminderInitialDate == nil)
+        #expect(state.quickAddReminderInitialTaskId == nil)
+        state.dismissQuickAddReminder()
+        #expect(!state.isQuickAddReminderPresented)
+        #expect(!state.isAnyModalPresented)
+        #expect(state.quickAddReminderInitialDate == nil)
+        #expect(state.quickAddReminderInitialTaskId == nil)
+    }
 }
