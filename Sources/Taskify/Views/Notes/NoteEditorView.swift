@@ -66,12 +66,18 @@ struct NoteEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            topBar
+        GeometryReader { proxy in
+            let paneWidth = proxy.size.width
 
-            TaskifyHairline()
+            VStack(alignment: .leading, spacing: 0) {
+                topBar(paneWidth: paneWidth)
 
-            writingSurface
+                TaskifyHairline()
+
+                writingSurface(paneWidth: paneWidth)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(TaskifyTheme.Colors.canvas)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
@@ -140,34 +146,76 @@ struct NoteEditorView: View {
 
     // MARK: - Top Bar
 
-    private var topBar: some View {
-        HStack(spacing: TaskifyTheme.Spacing.sm) {
-            taskLinkMenu
+    private func isCompactPane(_ paneWidth: CGFloat) -> Bool {
+        paneWidth < 460
+    }
 
-            Spacer(minLength: TaskifyTheme.Spacing.sm)
+    private func topBarHorizontalPadding(for paneWidth: CGFloat) -> CGFloat {
+        isCompactPane(paneWidth) ? 16 : 24
+    }
 
-            Text(
-                NoteTextFormatting.updatedLabel(
-                    for: note.updatedAt,
-                    relativeTo: referenceDate,
-                    calendar: calendar,
-                    locale: locale
-                )
-            )
-            .font(TaskifyTheme.Typography.caption)
-            .foregroundStyle(TaskifyTheme.Colors.textTertiary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+    private func editorHorizontalPadding(for paneWidth: CGFloat) -> CGFloat {
+        if paneWidth < 460 {
+            return 20
+        }
+        if paneWidth < 540 {
+            return 28
+        }
+        return TaskifyTheme.Layout.noteEditorHorizontalPadding
+    }
+
+    private func topBar(paneWidth: CGFloat) -> some View {
+        let compact = isCompactPane(paneWidth)
+
+        return HStack(spacing: compact ? TaskifyTheme.Spacing.xs : TaskifyTheme.Spacing.sm) {
+            taskLinkMenu(isCompact: compact)
+
+            Spacer(minLength: TaskifyTheme.Spacing.xs)
+
+            metadataView(isCompact: compact)
 
             deleteButton
         }
         .frame(height: 32)
-        .padding(.horizontal, TaskifyTheme.Layout.contentHorizontalPadding)
+        .padding(.horizontal, topBarHorizontalPadding(for: paneWidth))
         .padding(.top, TaskifyTheme.Layout.contentVerticalPadding)
         .padding(.bottom, TaskifyTheme.Spacing.md)
     }
 
-    private var taskLinkMenu: some View {
+    private func metadataView(isCompact: Bool) -> some View {
+        let wordCount = NoteTextFormatting.wordCountLabel(for: draftBody)
+        let timestamp = isCompact
+            ? NoteTextFormatting.relativeTimestamp(
+                for: note.updatedAt,
+                relativeTo: referenceDate,
+                calendar: calendar,
+                locale: locale
+            )
+            : NoteTextFormatting.updatedLabel(
+                for: note.updatedAt,
+                relativeTo: referenceDate,
+                calendar: calendar,
+                locale: locale
+            )
+
+        return HStack(spacing: 5) {
+            if let wordCount {
+                Text(wordCount)
+                Text("·")
+                    .foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.65))
+                    .accessibilityHidden(true)
+            }
+            Text(timestamp)
+        }
+        .font(TaskifyTheme.Typography.monoMeta)
+        .foregroundStyle(TaskifyTheme.Colors.textTertiary)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func taskLinkMenu(isCompact: Bool) -> some View {
         Menu {
             if linkableTasks.isEmpty {
                 Text("No active tasks")
@@ -199,7 +247,7 @@ struct NoteEditorView: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: 260, alignment: .leading)
+        .frame(maxWidth: isCompact ? 190 : 260, alignment: .leading)
         .onHover { hovering in
             withAnimation(TaskifyTheme.Animation.quick) {
                 isLinkHovered = hovering
@@ -210,9 +258,13 @@ struct NoteEditorView: View {
     }
 
     private var taskLinkPillLabel: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "checklist")
+        let isCompletedLink = linkedTask?.status == .done
+        let pillShape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+
+        return HStack(spacing: 5) {
+            Image(systemName: isCompletedLink ? "checkmark.circle.fill" : "checklist")
                 .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(linkPillIconForeground)
 
             Text(linkedTask?.title ?? "Link task")
                 .font(TaskifyTheme.Typography.caption.weight(linkedTask != nil ? .medium : .regular))
@@ -221,44 +273,54 @@ struct NoteEditorView: View {
 
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
-                .opacity(0.65)
+                .opacity(0.6)
         }
         .foregroundStyle(linkPillForeground)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+            pillShape
                 .fill(linkPillBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+            pillShape
                 .strokeBorder(linkPillBorder, lineWidth: 1)
         )
-        .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        .contentShape(pillShape)
+    }
+
+    private var linkPillIconForeground: Color {
+        if let linkedTask {
+            return linkedTask.status == .done
+                ? TaskifyTheme.Colors.notes.opacity(0.75)
+                : TaskifyTheme.Colors.notes
+        }
+        return isLinkHovered ? TaskifyTheme.Colors.notes : TaskifyTheme.Colors.textTertiary
     }
 
     private var linkPillForeground: Color {
-        if linkedTask != nil {
-            TaskifyTheme.Colors.accent
-        } else if isLinkHovered {
-            TaskifyTheme.Colors.textPrimary
-        } else {
-            TaskifyTheme.Colors.textSecondary
+        if let linkedTask {
+            return linkedTask.status == .done
+                ? TaskifyTheme.Colors.textSecondary
+                : TaskifyTheme.Colors.notes
         }
+        return isLinkHovered ? TaskifyTheme.Colors.notes : TaskifyTheme.Colors.textSecondary
     }
 
     private var linkPillBackground: Color {
         if linkedTask != nil {
-            isLinkHovered ? TaskifyTheme.Colors.accentHoverFill : TaskifyTheme.Colors.accentFill
-        } else if isLinkHovered {
-            TaskifyTheme.Colors.hoverFill
-        } else {
-            TaskifyTheme.Colors.subtleFill
+            return isLinkHovered ? TaskifyTheme.Colors.notesHoverFill : TaskifyTheme.Colors.notesFill
         }
+        return isLinkHovered ? TaskifyTheme.Colors.notesFill : TaskifyTheme.Colors.subtleFill
     }
 
     private var linkPillBorder: Color {
-        linkedTask != nil ? TaskifyTheme.Colors.accentBorder : .clear
+        if linkedTask != nil {
+            return TaskifyTheme.Colors.notesBorder
+        }
+        return isLinkHovered
+            ? TaskifyTheme.Colors.notesBorder
+            : TaskifyTheme.Colors.hairline.opacity(0.8)
     }
 
     private var deleteButton: some View {
@@ -293,19 +355,24 @@ struct NoteEditorView: View {
 
     // MARK: - Writing Surface
 
-    private var writingSurface: some View {
-        VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.md) {
+    private func writingSurface(paneWidth: CGFloat) -> some View {
+        let compact = isCompactPane(paneWidth)
+        let horizontalPadding = editorHorizontalPadding(for: paneWidth)
+        let verticalPadding = compact ? 22 : TaskifyTheme.Layout.noteEditorVerticalPadding
+
+        return VStack(alignment: .leading, spacing: 18) {
             TextField(
                 NoteTextFormatting.untitledPlaceholder,
                 text: $draftTitle,
                 prompt: Text(NoteTextFormatting.untitledPlaceholder)
-                    .foregroundStyle(TaskifyTheme.Colors.textTertiary),
+                    .foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.65)),
                 axis: .vertical
             )
             .textFieldStyle(.plain)
-            .font(.system(size: 20, weight: .semibold))
+            .font(TaskifyTheme.Typography.noteTitle)
+            .tracking(TaskifyTheme.Tracking.editorial)
             .foregroundStyle(TaskifyTheme.Colors.textPrimary)
-            .lineSpacing(3)
+            .lineSpacing(4)
             .lineLimit(1...4)
             .fixedSize(horizontal: false, vertical: true)
             .focused($focusedField, equals: .title)
@@ -317,28 +384,29 @@ struct NoteEditorView: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $draftBody)
-                    .font(.system(size: 14))
+                    .font(TaskifyTheme.Typography.noteBody)
                     .foregroundStyle(TaskifyTheme.Colors.textPrimary)
-                    .lineSpacing(5)
+                    .lineSpacing(TaskifyTheme.Typography.noteBodyLineSpacing)
                     .scrollContentBackground(.hidden)
                     .focused($focusedField, equals: .body)
-                    .padding(.horizontal, -5)
+                    .padding(.horizontal, -3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .accessibilityLabel("Note body")
 
                 if draftBody.isEmpty {
                     Text("Start writing…")
-                        .font(.system(size: 14))
-                        .foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.85))
+                        .font(TaskifyTheme.Typography.noteBody)
+                        .foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.72))
+                        .padding(.leading, 2)
                         .allowsHitTesting(false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: 680, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, TaskifyTheme.Layout.contentHorizontalPadding)
-        .padding(.top, TaskifyTheme.Spacing.lg)
-        .padding(.bottom, TaskifyTheme.Spacing.lg)
+        .frame(maxWidth: TaskifyTheme.Layout.noteReadableMeasure, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, verticalPadding)
+        .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 

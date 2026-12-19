@@ -100,6 +100,9 @@ struct NoteRowView: View {
     let onSelect: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewState private var isHovered = false
+
     private var titleInfo: (text: String, isPlaceholder: Bool) {
         NoteTextFormatting.displayTitle(for: note.title)
     }
@@ -117,14 +120,23 @@ struct NoteRowView: View {
         )
     }
 
+    private var rowShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: TaskifyTheme.Spacing.xs) {
                 Text(titleInfo.text)
-                    .font(TaskifyTheme.Typography.body.weight(titleInfo.isPlaceholder ? .regular : .medium))
+                    .font(
+                        titleInfo.isPlaceholder
+                            ? TaskifyTheme.Typography.noteRowTitle.italic()
+                            : TaskifyTheme.Typography.noteRowTitle
+                    )
+                    .tracking(-0.10)
                     .foregroundStyle(
                         titleInfo.isPlaceholder
-                            ? TaskifyTheme.Colors.textSecondary
+                            ? TaskifyTheme.Colors.textTertiary
                             : TaskifyTheme.Colors.textPrimary
                     )
                     .lineLimit(1)
@@ -132,7 +144,7 @@ struct NoteRowView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(timestamp)
-                    .font(.caption.monospacedDigit())
+                    .font(TaskifyTheme.Typography.monoMeta)
                     .foregroundStyle(TaskifyTheme.Colors.textTertiary)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -142,39 +154,99 @@ struct NoteRowView: View {
                 Text(excerpt)
                     .font(TaskifyTheme.Typography.caption)
                     .foregroundStyle(TaskifyTheme.Colors.textSecondary)
-                    .lineLimit(1)
+                    .lineSpacing(2.5)
+                    .lineLimit(2)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let linkedTask {
-                HStack(spacing: 4) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(
-                            linkedTask.status == .done
-                                ? TaskifyTheme.Colors.textTertiary
-                                : TaskifyTheme.Colors.accent.opacity(0.85)
-                        )
-                        .accessibilityHidden(true)
-
-                    Text(linkedTask.title)
-                        .font(.caption)
-                        .foregroundStyle(TaskifyTheme.Colors.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .padding(.top, 1)
+                linkedTaskChip(for: linkedTask)
+                    .padding(.top, 2)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .taskifyInteractiveRow(isSelected: isSelected)
+        .background(rowBackground)
+        .contentShape(rowShape)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isHovered = hovering
+            }
+        }
         .onTapGesture(perform: onSelect)
         .contextMenu {
             Button("Delete", role: .destructive, action: onDelete)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var rowBackground: some View {
+        if isSelected {
+            rowShape
+                .fill(TaskifyTheme.Colors.elevatedSurface)
+                .overlay(
+                    rowShape
+                        .strokeBorder(
+                            colorScheme == .dark
+                                ? TaskifyTheme.Colors.subtleBorder
+                                : TaskifyTheme.Colors.hairline,
+                            lineWidth: 1
+                        )
+                )
+                .taskifyTopRim(cornerRadius: TaskifyTheme.Radius.medium)
+                .shadow(
+                    color: TaskifyTheme.Elevation.subtle.color(for: colorScheme),
+                    radius: TaskifyTheme.Elevation.subtle.radius,
+                    y: TaskifyTheme.Elevation.subtle.y
+                )
+        } else if isHovered {
+            rowShape
+                .fill(TaskifyTheme.Colors.hoverFill)
+        }
+    }
+
+    private func linkedTaskChip(for task: TaskItem) -> some View {
+        let isCompleted = task.status == .done
+        let chipShape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.xSmall, style: .continuous)
+
+        return HStack(spacing: 4) {
+            Image(systemName: isCompleted ? "checkmark.circle.fill" : "checklist")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(
+                    isCompleted
+                        ? TaskifyTheme.Colors.textTertiary
+                        : TaskifyTheme.Colors.notes
+                )
+                .accessibilityHidden(true)
+
+            Text(task.title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(
+                    isCompleted
+                        ? TaskifyTheme.Colors.textTertiary
+                        : TaskifyTheme.Colors.notes
+                )
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .padding(.horizontal, 6.5)
+        .padding(.vertical, 2.5)
+        .background(
+            chipShape
+                .fill(isCompleted ? TaskifyTheme.Colors.subtleFill : TaskifyTheme.Colors.notesFill)
+        )
+        .overlay(
+            chipShape
+                .strokeBorder(
+                    isCompleted
+                        ? TaskifyTheme.Colors.hairline
+                        : TaskifyTheme.Colors.notesBorder.opacity(0.65),
+                    lineWidth: 0.75
+                )
+        )
     }
 }

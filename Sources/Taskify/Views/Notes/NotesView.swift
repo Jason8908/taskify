@@ -46,13 +46,12 @@ struct NotesView: View {
     var calendar: Calendar
     var locale: Locale
 
+    @Environment(\.colorScheme) private var colorScheme
     @ViewState private var isNewNoteHovered = false
     @ViewState private var isClearSearchHovered = false
     @ViewState private var pendingFocusTitleNoteId: UUID?
     @ViewState private var deletingNoteIds: Set<UUID> = []
     @FocusState private var isSearchFocused: Bool
-
-    private static let listColumnWidth: CGFloat = 272
 
     init(
         viewModel: NotesViewModel,
@@ -69,13 +68,15 @@ struct NotesView: View {
     var body: some View {
         HStack(spacing: 0) {
             noteListColumn
-                .frame(width: Self.listColumnWidth)
+                .frame(width: TaskifyTheme.Layout.noteListColumnWidth)
                 .frame(maxHeight: .infinity)
+                .background(TaskifyTheme.Colors.inspector)
 
             TaskifyHairline(.vertical)
 
             editorColumn
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(TaskifyTheme.Colors.canvas)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
@@ -149,22 +150,43 @@ struct NotesView: View {
     }
 
     private var newNoteButton: some View {
-        Button {
+        let shape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+
+        return Button {
             createNewNote()
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(
                     isNewNoteHovered
-                        ? TaskifyTheme.Colors.textPrimary
+                        ? TaskifyTheme.Colors.notes
                         : TaskifyTheme.Colors.textSecondary
                 )
                 .frame(width: 26, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                        .fill(isNewNoteHovered ? TaskifyTheme.Colors.hoverFill : TaskifyTheme.Colors.subtleFill)
+                    shape
+                        .fill(
+                            isNewNoteHovered
+                                ? TaskifyTheme.Colors.notesFill
+                                : TaskifyTheme.Colors.elevatedSurface
+                        )
                 )
-                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+                .overlay(
+                    shape
+                        .strokeBorder(
+                            isNewNoteHovered
+                                ? TaskifyTheme.Colors.notesBorder
+                                : (colorScheme == .dark ? TaskifyTheme.Colors.subtleBorder : TaskifyTheme.Colors.hairline),
+                            lineWidth: 1
+                        )
+                )
+                .taskifyTopRim(cornerRadius: TaskifyTheme.Radius.small)
+                .shadow(
+                    color: TaskifyTheme.Elevation.subtle.color(for: colorScheme),
+                    radius: isNewNoteHovered ? 1.5 : 1,
+                    y: 0.75
+                )
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -177,10 +199,13 @@ struct NotesView: View {
     }
 
     private var searchBar: some View {
-        HStack(spacing: TaskifyTheme.Spacing.xs) {
+        let searchShape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+        let isSearchActive = isSearchFocused || viewModel.isSearching
+
+        return HStack(spacing: TaskifyTheme.Spacing.xs) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isSearchFocused ? TaskifyTheme.Colors.accent : TaskifyTheme.Colors.textTertiary)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(isSearchActive ? TaskifyTheme.Colors.notes : TaskifyTheme.Colors.textTertiary)
                 .accessibilityHidden(true)
 
             TextField(
@@ -219,23 +244,39 @@ struct NotesView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
-                .fill(isSearchFocused ? TaskifyTheme.Colors.surface : TaskifyTheme.Colors.subtleFill)
+            searchShape
+                .fill(searchBarBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
-                .strokeBorder(
-                    isSearchFocused
-                        ? TaskifyTheme.Colors.accent.opacity(0.45)
-                        : TaskifyTheme.Colors.subtleBorder.opacity(0.7),
-                    lineWidth: 1
-                )
+            searchShape
+                .strokeBorder(searchBarBorder, lineWidth: 1)
         )
         .animation(TaskifyTheme.Animation.quick, value: isSearchFocused)
         .animation(TaskifyTheme.Animation.quick, value: viewModel.searchQuery.isEmpty)
+    }
+
+    private var searchBarBackground: Color {
+        if isSearchFocused {
+            return TaskifyTheme.Colors.elevatedSurface
+        }
+        return colorScheme == .dark
+            ? TaskifyTheme.Colors.canvas
+            : TaskifyTheme.Colors.elevatedSurface
+    }
+
+    private var searchBarBorder: Color {
+        if isSearchFocused {
+            return TaskifyTheme.Colors.notes.opacity(0.55)
+        }
+        if viewModel.isSearching {
+            return TaskifyTheme.Colors.notesBorder
+        }
+        return colorScheme == .dark
+            ? TaskifyTheme.Colors.subtleBorder
+            : TaskifyTheme.Colors.hairline
     }
 
     private func errorStrip(_ message: String) -> some View {
@@ -260,7 +301,7 @@ struct NotesView: View {
 
     private var noteListScrollView: some View {
         ScrollView {
-            LazyVStack(spacing: 2) {
+            LazyVStack(spacing: 4) {
                 ForEach(viewModel.filteredNotes) { note in
                     NoteRowView(
                         note: note,
@@ -291,7 +332,7 @@ struct NotesView: View {
             Spacer(minLength: TaskifyTheme.Spacing.lg)
 
             if viewModel.isSearching {
-                EmptyStateView(
+                NoteListEmptyStateView(
                     systemImage: "magnifyingglass",
                     title: "No matches",
                     message: "No notes match \"\(viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines))\".",
@@ -301,14 +342,10 @@ struct NotesView: View {
                     }
                 )
             } else {
-                EmptyStateView(
+                NoteListEmptyStateView(
                     systemImage: AppSection.notes.systemImage,
                     title: "No notes yet",
-                    message: "Capture ideas or link reference notes to your tasks.",
-                    actionTitle: "New Note",
-                    action: {
-                        createNewNote()
-                    }
+                    message: "Capture ideas or link reference notes to your tasks."
                 )
             }
 
@@ -354,20 +391,20 @@ struct NotesView: View {
                 Spacer(minLength: TaskifyTheme.Spacing.lg)
 
                 if viewModel.allNotes.isEmpty {
-                    EmptyStateView(
+                    NoteEditorialEmptyStateView(
                         systemImage: "square.and.pencil",
                         title: "Ready to write",
-                        message: "Create a note to open a calm writing space."
+                        message: "Start a fresh page for ideas, meeting notes, or reference context linked to your tasks.",
+                        actionTitle: "New Note",
+                        action: createNewNote
                     )
                 } else {
-                    EmptyStateView(
+                    NoteEditorialEmptyStateView(
                         systemImage: AppSection.notes.systemImage,
                         title: "No note selected",
-                        message: "Choose a note from the list or create a new one.",
+                        message: "Choose a note from the list or open a fresh page to begin writing.",
                         actionTitle: "New Note",
-                        action: {
-                            createNewNote()
-                        }
+                        action: createNewNote
                     )
                 }
 
@@ -399,6 +436,185 @@ struct NotesView: View {
         Task {
             await viewModel.deleteNote(id: id)
             deletingNoteIds.remove(id)
+        }
+    }
+}
+
+// MARK: - Editorial Stationery Empty States
+
+private struct NoteEditorialEmptyStateView: View {
+    let systemImage: String
+    let title: String
+    let message: String
+    let actionTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.large, style: .continuous)
+                    .fill(TaskifyTheme.Colors.notesFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.large, style: .continuous)
+                            .strokeBorder(TaskifyTheme.Colors.notesBorder, lineWidth: 1)
+                    )
+                    .frame(width: 48, height: 48)
+
+                Image(systemName: systemImage)
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle(TaskifyTheme.Colors.notes)
+            }
+            .accessibilityHidden(true)
+
+            Text(title)
+                .font(TaskifyTheme.Typography.editorialTitle)
+                .tracking(TaskifyTheme.Tracking.editorial)
+                .foregroundStyle(TaskifyTheme.Colors.textPrimary)
+                .padding(.top, 16)
+
+            Capsule()
+                .fill(TaskifyTheme.Colors.notes.opacity(0.32))
+                .frame(width: 28, height: 1.5)
+                .padding(.vertical, 12)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(TaskifyTheme.Typography.body)
+                .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3.5)
+                .frame(maxWidth: 280)
+
+            NoteStationeryActionButton(
+                title: actionTitle,
+                systemImage: "plus",
+                action: action
+            )
+            .padding(.top, 20)
+        }
+        .padding(.horizontal, TaskifyTheme.Spacing.lg)
+    }
+}
+
+private struct NoteListEmptyStateView: View {
+    let systemImage: String
+    let title: String
+    let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: TaskifyTheme.Spacing.sm) {
+            ZStack {
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                    .fill(TaskifyTheme.Colors.subtleFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                            .strokeBorder(TaskifyTheme.Colors.hairline, lineWidth: 1)
+                    )
+                    .frame(width: 38, height: 38)
+
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(TaskifyTheme.Colors.textTertiary)
+            }
+            .accessibilityHidden(true)
+
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(TaskifyTheme.Typography.noteRowTitle)
+                    .foregroundStyle(TaskifyTheme.Colors.textPrimary)
+
+                Text(message)
+                    .font(TaskifyTheme.Typography.caption)
+                    .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2.5)
+            }
+
+            if let actionTitle, let action {
+                NoteStationeryActionButton(
+                    title: actionTitle,
+                    systemImage: nil,
+                    isCompact: true,
+                    action: action
+                )
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: 210)
+        .padding(.horizontal, TaskifyTheme.Spacing.md)
+    }
+}
+
+private struct NoteStationeryActionButton: View {
+    let title: String
+    let systemImage: String?
+    var isCompact: Bool = false
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewState private var isHovered = false
+
+    private var buttonShape: RoundedRectangle {
+        RoundedRectangle(
+            cornerRadius: isCompact ? TaskifyTheme.Radius.small : TaskifyTheme.Radius.medium,
+            style: .continuous
+        )
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(TaskifyTheme.Colors.notes)
+                }
+
+                Text(title)
+                    .font(
+                        (isCompact ? TaskifyTheme.Typography.caption : TaskifyTheme.Typography.callout)
+                            .weight(.medium)
+                    )
+                    .foregroundStyle(
+                        isHovered
+                            ? TaskifyTheme.Colors.notes
+                            : TaskifyTheme.Colors.textPrimary
+                    )
+            }
+            .padding(.horizontal, isCompact ? 11 : 14)
+            .padding(.vertical, isCompact ? 5.5 : 7.5)
+            .background(
+                buttonShape
+                    .fill(
+                        isHovered
+                            ? TaskifyTheme.Colors.notesFill
+                            : TaskifyTheme.Colors.elevatedSurface
+                    )
+            )
+            .overlay(
+                buttonShape
+                    .strokeBorder(
+                        isHovered
+                            ? TaskifyTheme.Colors.notesBorder
+                            : (colorScheme == .dark ? TaskifyTheme.Colors.subtleBorder : TaskifyTheme.Colors.hairline),
+                        lineWidth: 1
+                    )
+            )
+            .taskifyTopRim(cornerRadius: isCompact ? TaskifyTheme.Radius.small : TaskifyTheme.Radius.medium)
+            .shadow(
+                color: TaskifyTheme.Elevation.subtle.color(for: colorScheme),
+                radius: TaskifyTheme.Elevation.subtle.radius,
+                y: TaskifyTheme.Elevation.subtle.y
+            )
+            .contentShape(buttonShape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isHovered = hovering
+            }
         }
     }
 }
