@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 struct CalendarSectionView: View {
+    var navigation: AppNavigationState? = nil
     var onRequestNewReminder: ((Date?) -> Void)? = nil
 
     @Environment(\.appDatabase) private var database
@@ -12,6 +13,7 @@ struct CalendarSectionView: View {
             if let viewModel {
                 CalendarView(
                     viewModel: viewModel,
+                    navigation: navigation,
                     onRequestNewReminder: onRequestNewReminder
                 )
             } else if database == nil {
@@ -47,21 +49,25 @@ struct CalendarSectionView: View {
 
 struct CalendarView: View {
     @Bindable var viewModel: CalendarViewModel
+    var navigation: AppNavigationState?
     var referenceDate: Date
     var calendar: Calendar
     var locale: Locale
     var onRequestNewReminder: ((Date?) -> Void)?
 
+    @Environment(\.taskifyModalPresented) private var isModalPresented
     @FocusState private var isQuickAddFocused: Bool
 
     init(
         viewModel: CalendarViewModel,
+        navigation: AppNavigationState? = nil,
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = .autoupdatingCurrent,
         onRequestNewReminder: ((Date?) -> Void)? = nil
     ) {
         self.viewModel = viewModel
+        self.navigation = navigation
         self.referenceDate = referenceDate
         self.calendar = calendar
         self.locale = locale
@@ -93,7 +99,14 @@ struct CalendarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
         .animation(TaskifyTheme.Animation.smooth, value: viewModel.selectedTask != nil)
+        .onAppear {
+            handlePendingCalendarNavigationIfNeeded()
+        }
+        .onChange(of: navigation?.pendingCalendarNavigation) { _, _ in
+            handlePendingCalendarNavigationIfNeeded()
+        }
         .onKeyPress(.escape) {
+            guard !isModalPresented else { return .ignored }
             if isQuickAddFocused {
                 isQuickAddFocused = false
                 return .handled
@@ -108,6 +121,24 @@ struct CalendarView: View {
         }
     }
 
+    private func handlePendingCalendarNavigationIfNeeded() {
+        guard let navigation,
+              let signal = navigation.pendingCalendarNavigation,
+              let command = navigation.consumeCalendarNavigation(signal.id)
+        else { return }
+
+        withAnimation(TaskifyTheme.Animation.quick) {
+            switch command {
+            case .previousMonth:
+                viewModel.previousMonth()
+            case .nextMonth:
+                viewModel.nextMonth()
+            case .jumpToToday:
+                viewModel.jumpToToday()
+            }
+        }
+    }
+
     @ViewBuilder
     private var trailingPane: some View {
         if let selectedTask = viewModel.selectedTask {
@@ -118,6 +149,7 @@ struct CalendarView: View {
                 calendar: calendar,
                 locale: locale,
                 reminders: viewModel.activeReminders(for: selectedTask.id),
+                allowsEscapeShortcut: !isQuickAddFocused,
                 onUpdateTitle: { title, id in
                     Task { await viewModel.updateTitle(title, for: id) }
                 },
@@ -174,6 +206,6 @@ struct CalendarView: View {
     private func resolvedTrailingWidth(for totalWidth: CGFloat) -> CGFloat {
         let preferred = TaskifyTheme.Layout.calendarAgendaWidth
         guard totalWidth > 0 else { return preferred }
-        return min(preferred, max(280, totalWidth * 0.39))
+        return min(preferred, max(254, totalWidth * 0.42))
     }
 }

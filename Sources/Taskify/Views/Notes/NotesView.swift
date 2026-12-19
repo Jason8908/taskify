@@ -2,13 +2,18 @@ import Foundation
 import SwiftUI
 
 struct NotesSectionView: View {
+    var navigation: AppNavigationState? = nil
+
     @Environment(\.appDatabase) private var database
     @ViewState private var viewModel: NotesViewModel?
 
     var body: some View {
         Group {
             if let viewModel {
-                NotesView(viewModel: viewModel)
+                NotesView(
+                    viewModel: viewModel,
+                    navigation: navigation
+                )
             } else if database == nil {
                 EmptyStateView(
                     systemImage: AppSection.notes.systemImage,
@@ -42,11 +47,13 @@ struct NotesSectionView: View {
 
 struct NotesView: View {
     @Bindable var viewModel: NotesViewModel
+    var navigation: AppNavigationState?
     var referenceDate: Date
     var calendar: Calendar
     var locale: Locale
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.taskifyModalPresented) private var isModalPresented
     @ViewState private var isNewNoteHovered = false
     @ViewState private var isClearSearchHovered = false
     @ViewState private var pendingFocusTitleNoteId: UUID?
@@ -55,32 +62,50 @@ struct NotesView: View {
 
     init(
         viewModel: NotesViewModel,
+        navigation: AppNavigationState? = nil,
         referenceDate: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = .autoupdatingCurrent
     ) {
         self.viewModel = viewModel
+        self.navigation = navigation
         self.referenceDate = referenceDate
         self.calendar = calendar
         self.locale = locale
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            noteListColumn
-                .frame(width: TaskifyTheme.Layout.noteListColumnWidth)
-                .frame(maxHeight: .infinity)
-                .background(TaskifyTheme.Colors.inspector)
+        GeometryReader { proxy in
+            let listWidth = resolvedNoteListWidth(for: proxy.size.width)
 
-            TaskifyHairline(.vertical)
+            HStack(spacing: 0) {
+                noteListColumn
+                    .frame(width: listWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(TaskifyTheme.Colors.inspector)
 
-            editorColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(TaskifyTheme.Colors.canvas)
+                TaskifyHairline(.vertical)
+
+                editorColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(TaskifyTheme.Colors.canvas)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
+        .onAppear {
+            handlePendingNewNoteIfNeeded()
+            handlePendingSearchFocusIfNeeded()
+        }
+        .onChange(of: navigation?.pendingNewNoteRequestID) { _, _ in
+            handlePendingNewNoteIfNeeded()
+        }
+        .onChange(of: navigation?.pendingNotesSearchFocusID) { _, _ in
+            handlePendingSearchFocusIfNeeded()
+        }
         .onKeyPress(.escape) {
+            guard !isModalPresented else { return .ignored }
             if isSearchFocused {
                 isSearchFocused = false
                 if viewModel.isSearching {
@@ -102,6 +127,28 @@ struct NotesView: View {
         }
     }
 
+    private func resolvedNoteListWidth(for totalWidth: CGFloat) -> CGFloat {
+        let preferred = TaskifyTheme.Layout.noteListColumnWidth
+        guard totalWidth > 0 else { return preferred }
+        return min(preferred, max(216, totalWidth * 0.38))
+    }
+
+    private func handlePendingNewNoteIfNeeded() {
+        guard let navigation,
+              let requestID = navigation.pendingNewNoteRequestID,
+              navigation.consumeNewNoteRequest(requestID)
+        else { return }
+        createNewNote()
+    }
+
+    private func handlePendingSearchFocusIfNeeded() {
+        guard let navigation,
+              let requestID = navigation.pendingNotesSearchFocusID,
+              navigation.consumeNotesSearchFocus(requestID)
+        else { return }
+        isSearchFocused = true
+    }
+
     // MARK: - Left Column (Note List)
 
     private var headerCount: Int? {
@@ -119,11 +166,7 @@ struct NotesView: View {
                 showsDivider: false
             ) {
                 newNoteButton
-                    .alignmentGuide(.firstTextBaseline) { dimensions in
-                        dimensions[VerticalAlignment.center] + 7
-                    }
             }
-            .frame(height: 32, alignment: .center)
             .padding(.horizontal, 20)
             .padding(.top, TaskifyTheme.Layout.contentVerticalPadding)
             .padding(.bottom, TaskifyTheme.Spacing.md)
@@ -194,8 +237,9 @@ struct NotesView: View {
                 isNewNoteHovered = hovering
             }
         }
-        .help("New Note")
+        .help("New Note (⇧⌘N)")
         .accessibilityLabel("New Note")
+        .accessibilityHint("Shortcut ⇧⌘N")
     }
 
     private var searchBar: some View {
@@ -218,6 +262,7 @@ struct NotesView: View {
             .foregroundStyle(TaskifyTheme.Colors.textPrimary)
             .focused($isSearchFocused)
             .accessibilityLabel("Search notes")
+            .accessibilityHint("Shortcut ⌘F")
 
             if !viewModel.searchQuery.isEmpty {
                 Button {
@@ -256,6 +301,7 @@ struct NotesView: View {
         )
         .animation(TaskifyTheme.Animation.quick, value: isSearchFocused)
         .animation(TaskifyTheme.Animation.quick, value: viewModel.searchQuery.isEmpty)
+        .help("Search notes (⌘F)")
     }
 
     private var searchBarBackground: Color {

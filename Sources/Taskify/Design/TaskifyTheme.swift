@@ -111,10 +111,6 @@ enum TaskifyTheme {
             }
         }
 
-        static func adaptiveColor(light: Swatch, dark: Swatch) -> Color {
-            Color(nsColor: adaptiveNSColor(light: light, dark: dark))
-        }
-
         /// Resolves any adaptive `NSColor` to its exact sRGB `Swatch` under the given appearance name.
         static func resolve(_ color: NSColor, for appearanceName: NSAppearance.Name) -> Swatch {
             let appearance = NSAppearance(named: appearanceName)
@@ -516,8 +512,8 @@ enum TaskifyTheme {
         static let collapsedChromeHeight: CGFloat = 38
         static let collapsedExpandButtonLeading: CGFloat = 78
         static let workspaceCanvasInset: CGFloat = 8
-        static let windowMinWidth: CGFloat = 820
-        static let windowMinHeight: CGFloat = 540
+        static let windowMinWidth: CGFloat = 800
+        static let windowMinHeight: CGFloat = 500
         static let defaultWindowWidth: CGFloat = 1040
         static let defaultWindowHeight: CGFloat = 680
         static let contentMaxWidth: CGFloat = 760
@@ -529,6 +525,7 @@ enum TaskifyTheme {
         static let noteEditorHorizontalPadding: CGFloat = 36
         static let noteEditorVerticalPadding: CGFloat = 28
         static let quickAddWidth: CGFloat = 540
+        static let shortcutsModalWidth: CGFloat = 580
     }
 
     enum Animation {
@@ -555,16 +552,6 @@ struct TaskifyHairline: View {
                 width: axis == .vertical ? 1 : nil,
                 height: axis == .horizontal ? 1 : nil
             )
-    }
-}
-
-/// Subtle 1px top highlight line visible on Warm Obsidian dark surfaces and clear in Light mode.
-struct TaskifyTopRim: View {
-    var body: some View {
-        Rectangle()
-            .fill(TaskifyTheme.Colors.topRim)
-            .frame(height: 1)
-            .allowsHitTesting(false)
     }
 }
 
@@ -622,5 +609,18 @@ extension View {
     /// Applies the calibrated dual-layer floating shadow for elevated modals and cards.
     func taskifyFloatingShadow() -> some View {
         modifier(TaskifyFloatingShadowModifier())
+    }
+}
+
+// MARK: - Modal Presentation Environment
+
+private struct TaskifyModalPresentedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    var taskifyModalPresented: Bool {
+        get { self[TaskifyModalPresentedKey.self] }
+        set { self[TaskifyModalPresentedKey.self] = newValue }
     }
 }

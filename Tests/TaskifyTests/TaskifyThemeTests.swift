@@ -285,7 +285,12 @@ struct TaskifyThemeTests {
 
         #expect(TaskifyTheme.Layout.sidebarMinWidth < TaskifyTheme.Layout.sidebarIdealWidth)
         #expect(TaskifyTheme.Layout.sidebarIdealWidth < TaskifyTheme.Layout.sidebarMaxWidth)
+        #expect(TaskifyTheme.Layout.windowMinWidth == 800)
+        #expect(TaskifyTheme.Layout.windowMinHeight == 500)
         #expect(TaskifyTheme.Layout.windowMinWidth < TaskifyTheme.Layout.defaultWindowWidth)
+        #expect(TaskifyTheme.Layout.windowMinHeight < TaskifyTheme.Layout.defaultWindowHeight)
+        #expect(TaskifyTheme.Layout.shortcutsModalWidth == 580)
+        #expect(TaskifyTheme.Layout.shortcutsModalWidth < TaskifyTheme.Layout.windowMinWidth)
         #expect(TaskifyTheme.Layout.noteReadableMeasure == 640)
         #expect(TaskifyTheme.Layout.noteReadableMeasure < TaskifyTheme.Layout.contentMaxWidth)
         #expect(TaskifyTheme.Layout.noteListColumnWidth > 0)

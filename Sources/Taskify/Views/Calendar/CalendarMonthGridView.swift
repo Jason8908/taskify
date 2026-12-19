@@ -79,7 +79,7 @@ struct CalendarMonthGridView: View {
             .padding(.horizontal, isCompact ? 14 : 22)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
         }
-        .frame(height: 71)
+        .frame(height: 72)
     }
 
     private var todayButton: some View {
@@ -119,8 +119,9 @@ struct CalendarMonthGridView: View {
                 isTodayHovered = hovering
             }
         }
-        .help("Jump to today")
+        .help("Jump to today (⌘T)")
         .accessibilityLabel("Jump to today")
+        .accessibilityHint("Shortcut ⌘T")
     }
 
     private var todayButtonForeground: Color {
@@ -183,8 +184,9 @@ struct CalendarMonthGridView: View {
                     isPrevHovered = hovering
                 }
             }
-            .help("Previous month")
+            .help("Previous month (⌘[)")
             .accessibilityLabel("Previous month")
+            .accessibilityHint("Shortcut ⌘[")
 
             TaskifyHairline(.vertical)
                 .frame(height: 26)
@@ -211,8 +213,9 @@ struct CalendarMonthGridView: View {
                     isNextHovered = hovering
                 }
             }
-            .help("Next month")
+            .help("Next month (⌘])")
             .accessibilityLabel("Next month")
+            .accessibilityHint("Shortcut ⌘]")
         }
         .background(
             shape

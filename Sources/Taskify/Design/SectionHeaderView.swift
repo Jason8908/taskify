@@ -22,14 +22,17 @@ struct SectionHeaderView<Trailing: View>: View {
     }
 
     var body: some View {
+        let hasSubtitle = subtitle.map { !$0.isEmpty } ?? false
+
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.md) {
-            HStack(alignment: .firstTextBaseline, spacing: TaskifyTheme.Spacing.sm) {
+            HStack(alignment: hasSubtitle ? .firstTextBaseline : .center, spacing: TaskifyTheme.Spacing.sm) {
                 VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xxs) {
                     HStack(alignment: .firstTextBaseline, spacing: TaskifyTheme.Spacing.xs) {
                         Text(title)
                             .font(TaskifyTheme.Typography.pageTitle)
                             .tracking(TaskifyTheme.Tracking.tight)
                             .foregroundStyle(TaskifyTheme.Colors.textPrimary)
+                            .lineLimit(1)
 
                         if let count {
                             Text("\(count)")
@@ -42,13 +45,16 @@ struct SectionHeaderView<Trailing: View>: View {
                         Text(subtitle)
                             .font(TaskifyTheme.Typography.callout)
                             .foregroundStyle(TaskifyTheme.Colors.textSecondary)
+                            .lineLimit(1)
                     }
                 }
 
-                Spacer(minLength: TaskifyTheme.Spacing.md)
+                Spacer(minLength: TaskifyTheme.Spacing.xs)
 
                 trailing
             }
+            .frame(minHeight: 32)
+            .frame(height: hasSubtitle ? nil : 32, alignment: .center)
 
             if showsDivider {
                 TaskifyHairline()

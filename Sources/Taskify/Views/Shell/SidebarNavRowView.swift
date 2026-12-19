@@ -20,6 +20,9 @@ enum ShellChromeCopy {
         "\(sidebarToggleTitle(isSidebarVisible: isSidebarVisible)) (⌃⌘S)"
     }
 
+    static let keyboardShortcutsTitle = "Keyboard Shortcuts"
+    static let keyboardShortcutsHelp = "Keyboard Shortcuts (⌘/)"
+
     static func sectionIconColor(for section: AppSection) -> Color {
         section == .today ? TaskifyTheme.Colors.todayText : section.accentColor
     }

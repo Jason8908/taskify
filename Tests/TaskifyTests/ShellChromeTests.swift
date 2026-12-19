@@ -11,6 +11,8 @@ struct ShellChromeTests {
         #expect(ShellChromeCopy.sidebarToggleTitle(isSidebarVisible: false) == "Show Sidebar")
         #expect(ShellChromeCopy.sidebarToggleHelp(isSidebarVisible: true) == "Hide Sidebar (⌃⌘S)")
         #expect(ShellChromeCopy.sidebarToggleHelp(isSidebarVisible: false) == "Show Sidebar (⌃⌘S)")
+        #expect(ShellChromeCopy.keyboardShortcutsTitle == "Keyboard Shortcuts")
+        #expect(ShellChromeCopy.keyboardShortcutsHelp == "Keyboard Shortcuts (⌘/)")
     }
 
     @Test("section icon colors use high-contrast Today ink in Light mode and semantic accents across appearances")

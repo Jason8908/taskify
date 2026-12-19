@@ -52,6 +52,7 @@ struct TodayView: View {
     var locale: Locale
     var onRequestNewReminder: ((Date?) -> Void)?
 
+    @Environment(\.taskifyModalPresented) private var isModalPresented
     @ViewState private var isCompletedExpanded: Bool
     @ViewState private var isCompletedHeaderHovered = false
     @ViewState private var isNewReminderHovered = false
@@ -74,66 +75,76 @@ struct TodayView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            mainColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { proxy in
+            let inspectorWidth = resolvedInspectorWidth(for: proxy.size.width)
+            let mainColumnWidth = viewModel.selectedTask != nil
+                ? max(0, proxy.size.width - inspectorWidth - 1)
+                : proxy.size.width
 
-            if let selectedTask = viewModel.selectedTask {
-                TaskifyHairline(.vertical)
+            HStack(spacing: 0) {
+                mainColumn(columnWidth: mainColumnWidth)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                TaskDetailInspectorView(
-                    task: selectedTask,
-                    referenceDate: referenceDate,
-                    calendar: calendar,
-                    locale: locale,
-                    reminders: viewModel.activeReminders(for: selectedTask.id),
-                    onUpdateTitle: { title, id in
-                        Task { await viewModel.updateTitle(title, for: id) }
-                    },
-                    onUpdateDetails: { details, id in
-                        Task { await viewModel.updateDetails(details, for: id) }
-                    },
-                    onSetStatus: { status, id in
-                        Task { await viewModel.setStatus(status, for: id) }
-                    },
-                    onSetPriority: { priority, id in
-                        Task { await viewModel.updatePriority(priority, for: id) }
-                    },
-                    onUpdateDueDate: { date, id in
-                        Task { await viewModel.updateDueDate(date, for: id) }
-                    },
-                    onApplyDuePreset: { preset, id in
-                        Task { await viewModel.applyDuePreset(preset, for: id) }
-                    },
-                    onAddReminder: { taskId, remindAt in
-                        Task { await viewModel.addReminder(for: taskId, remindAt: remindAt) }
-                    },
-                    onSnoozeReminder: { reminderId, preset in
-                        Task { await viewModel.snoozeReminder(id: reminderId, preset: preset) }
-                    },
-                    onDismissReminder: { reminderId in
-                        Task { await viewModel.dismissReminder(id: reminderId) }
-                    },
-                    onDeleteReminder: { reminderId in
-                        Task { await viewModel.deleteReminder(id: reminderId) }
-                    },
-                    onDelete: { id in
-                        Task { await viewModel.deleteTask(id: id) }
-                    },
-                    onClose: {
-                        withAnimation(TaskifyTheme.Animation.smooth) {
-                            viewModel.clearSelection()
+                if let selectedTask = viewModel.selectedTask {
+                    TaskifyHairline(.vertical)
+
+                    TaskDetailInspectorView(
+                        task: selectedTask,
+                        referenceDate: referenceDate,
+                        calendar: calendar,
+                        locale: locale,
+                        reminders: viewModel.activeReminders(for: selectedTask.id),
+                        allowsEscapeShortcut: !isQuickAddFocused,
+                        onUpdateTitle: { title, id in
+                            Task { await viewModel.updateTitle(title, for: id) }
+                        },
+                        onUpdateDetails: { details, id in
+                            Task { await viewModel.updateDetails(details, for: id) }
+                        },
+                        onSetStatus: { status, id in
+                            Task { await viewModel.setStatus(status, for: id) }
+                        },
+                        onSetPriority: { priority, id in
+                            Task { await viewModel.updatePriority(priority, for: id) }
+                        },
+                        onUpdateDueDate: { date, id in
+                            Task { await viewModel.updateDueDate(date, for: id) }
+                        },
+                        onApplyDuePreset: { preset, id in
+                            Task { await viewModel.applyDuePreset(preset, for: id) }
+                        },
+                        onAddReminder: { taskId, remindAt in
+                            Task { await viewModel.addReminder(for: taskId, remindAt: remindAt) }
+                        },
+                        onSnoozeReminder: { reminderId, preset in
+                            Task { await viewModel.snoozeReminder(id: reminderId, preset: preset) }
+                        },
+                        onDismissReminder: { reminderId in
+                            Task { await viewModel.dismissReminder(id: reminderId) }
+                        },
+                        onDeleteReminder: { reminderId in
+                            Task { await viewModel.deleteReminder(id: reminderId) }
+                        },
+                        onDelete: { id in
+                            Task { await viewModel.deleteTask(id: id) }
+                        },
+                        onClose: {
+                            withAnimation(TaskifyTheme.Animation.smooth) {
+                                viewModel.clearSelection()
+                            }
                         }
-                    }
-                )
-                .frame(width: 304)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                    )
+                    .frame(width: inspectorWidth)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TaskifyTheme.Colors.canvas)
         .animation(TaskifyTheme.Animation.smooth, value: viewModel.selectedTask != nil)
         .onKeyPress(.escape) {
+            guard !isModalPresented else { return .ignored }
             if isQuickAddFocused {
                 isQuickAddFocused = false
                 return .handled
@@ -150,14 +161,24 @@ struct TodayView: View {
 
     // MARK: - Main Column
 
-    private var horizontalPadding: CGFloat {
-        viewModel.selectedTask != nil
+    private func resolvedInspectorWidth(for totalWidth: CGFloat) -> CGFloat {
+        guard totalWidth > 0 else { return 304 }
+        return min(304, max(258, totalWidth * 0.45))
+    }
+
+    private func horizontalPadding(for columnWidth: CGFloat) -> CGFloat {
+        if columnWidth < 360 {
+            return 16
+        }
+        return viewModel.selectedTask != nil
             ? 20
             : TaskifyTheme.Layout.contentHorizontalPadding
     }
 
-    private var mainColumn: some View {
-        VStack(spacing: 0) {
+    private func mainColumn(columnWidth: CGFloat) -> some View {
+        let hPadding = horizontalPadding(for: columnWidth)
+
+        return VStack(spacing: 0) {
             VStack(spacing: TaskifyTheme.Spacing.md) {
                 VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.sm) {
                     SectionHeaderView(
@@ -187,14 +208,14 @@ struct TodayView: View {
                 }
             }
             .frame(maxWidth: TaskifyTheme.Layout.contentMaxWidth, alignment: .leading)
-            .padding(.horizontal, horizontalPadding)
+            .padding(.horizontal, hPadding)
             .padding(.top, TaskifyTheme.Layout.contentVerticalPadding)
             .padding(.bottom, TaskifyTheme.Spacing.sm)
 
             if viewModel.isAgendaClear && viewModel.completedTodayTasks.isEmpty {
                 emptyStateContainer
             } else {
-                agendaScrollView
+                agendaScrollView(horizontalPadding: hPadding)
             }
         }
     }
@@ -322,7 +343,7 @@ struct TodayView: View {
 
     // MARK: - Agenda Content
 
-    private var agendaScrollView: some View {
+    private func agendaScrollView(horizontalPadding: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.md) {
                 if viewModel.isAgendaClear {

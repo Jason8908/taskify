@@ -3,6 +3,7 @@ import SwiftUI
 struct TaskDetailInspectorView: View {
     @Environment(\.reminderCoordinator) private var reminderCoordinator
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.taskifyModalPresented) private var isModalPresented
 
     let task: TaskItem
     var backTitle: String? = nil
@@ -10,6 +11,7 @@ struct TaskDetailInspectorView: View {
     var calendar: Calendar = .current
     var locale: Locale = .autoupdatingCurrent
     var reminders: [Reminder] = []
+    var allowsEscapeShortcut: Bool = true
     let onUpdateTitle: (String, UUID) -> Void
     let onUpdateDetails: (String, UUID) -> Void
     let onSetStatus: (TaskStatus, UUID) -> Void
@@ -55,6 +57,7 @@ struct TaskDetailInspectorView: View {
         calendar: Calendar = .current,
         locale: Locale = .autoupdatingCurrent,
         reminders: [Reminder] = [],
+        allowsEscapeShortcut: Bool = true,
         onUpdateTitle: @escaping (String, UUID) -> Void,
         onUpdateDetails: @escaping (String, UUID) -> Void,
         onSetStatus: @escaping (TaskStatus, UUID) -> Void,
@@ -75,6 +78,7 @@ struct TaskDetailInspectorView: View {
         self.calendar = calendar
         self.locale = locale
         self.reminders = reminders
+        self.allowsEscapeShortcut = allowsEscapeShortcut
         self.onUpdateTitle = onUpdateTitle
         self.onUpdateDetails = onUpdateDetails
         self.onSetStatus = onSetStatus
@@ -100,54 +104,68 @@ struct TaskDetailInspectorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            headerBar
+        GeometryReader { proxy in
+            let isCompact = proxy.size.width < 280
+            let horizontalPadding: CGFloat = isCompact ? 14 : 20
 
-            TaskifyHairline()
+            VStack(alignment: .leading, spacing: 0) {
+                headerBar(horizontalPadding: horizontalPadding)
 
-            ScrollViewReader { scrollProxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        editorBlock
+                TaskifyHairline()
 
-                        TaskifyHairline()
+                ScrollViewReader { scrollProxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 15) {
+                            editorBlock
 
-                        statusSection
+                            TaskifyHairline()
 
-                        prioritySection
+                            statusSection(isCompact: isCompact)
 
-                        deadlineSection
+                            prioritySection(isCompact: isCompact)
 
-                        if onAddReminder != nil || !reminders.isEmpty {
-                            remindersSection
-                                .id("inspector-reminders-section")
+                            deadlineSection(isCompact: isCompact)
+
+                            if onAddReminder != nil || !reminders.isEmpty {
+                                remindersSection
+                                    .id("inspector-reminders-section")
+                            }
+                        }
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.vertical, 14)
+                    }
+                    .onChange(of: isAddingReminder) { _, expanded in
+                        if expanded {
+                            withAnimation(TaskifyTheme.Animation.smooth) {
+                                scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                            }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                }
-                .onChange(of: isAddingReminder) { _, expanded in
-                    if expanded {
-                        withAnimation(TaskifyTheme.Animation.smooth) {
-                            scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                    .onChange(of: isShowingCustomReminderPicker) { _, expanded in
+                        if expanded {
+                            withAnimation(TaskifyTheme.Animation.smooth) {
+                                scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                            }
                         }
                     }
                 }
-                .onChange(of: isShowingCustomReminderPicker) { _, expanded in
-                    if expanded {
-                        withAnimation(TaskifyTheme.Animation.smooth) {
-                            scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
-                        }
-                    }
-                }
+
+                TaskifyHairline()
+
+                footerBar(horizontalPadding: horizontalPadding)
             }
-
-            TaskifyHairline()
-
-            footerBar
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .background(TaskifyTheme.Colors.inspector)
         }
         .frame(maxHeight: .infinity)
         .background(TaskifyTheme.Colors.inspector)
+        .onExitCommand {
+            guard !isModalPresented else { return }
+            if focusedField != nil {
+                flushPendingEdits(for: editingTaskId, restoreBlankTitle: true)
+                focusedField = nil
+            }
+        }
         .onChange(of: draftTitle) { _, newValue in
             if newValue.contains(where: \.isNewline) {
                 let sanitized = newValue
@@ -216,7 +234,13 @@ struct TaskDetailInspectorView: View {
 
     // MARK: - Header
 
-    private var headerBar: some View {
+    private var closeEscapeShortcut: KeyboardShortcut? {
+        (!isModalPresented && allowsEscapeShortcut && focusedField == nil)
+            ? KeyboardShortcut(.escape, modifiers: [])
+            : nil
+    }
+
+    private func headerBar(horizontalPadding: CGFloat) -> some View {
         HStack(spacing: TaskifyTheme.Spacing.xs) {
             if let backTitle, !backTitle.isEmpty {
                 Button {
@@ -277,7 +301,7 @@ struct TaskDetailInspectorView: View {
                     .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.escape, modifiers: [])
+            .keyboardShortcut(closeEscapeShortcut)
             .onHover { hovering in
                 withAnimation(TaskifyTheme.Animation.quick) {
                     isCloseHovered = hovering
@@ -286,8 +310,8 @@ struct TaskDetailInspectorView: View {
             .help("Close Inspector (Esc)")
             .accessibilityLabel("Close Inspector")
         }
-        .frame(minHeight: 31)
-        .padding(.horizontal, 20)
+        .frame(height: 32)
+        .padding(.horizontal, horizontalPadding)
         .padding(.top, TaskifyTheme.Layout.contentVerticalPadding)
         .padding(.bottom, TaskifyTheme.Spacing.md)
     }
@@ -331,16 +355,17 @@ struct TaskDetailInspectorView: View {
 
     // MARK: - Properties
 
-    private var statusSection: some View {
+    private func statusSection(isCompact: Bool) -> some View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
             inspectorLabel("Status")
 
-            HStack(spacing: 6) {
+            HStack(spacing: isCompact ? 4 : 6) {
                 ForEach(TaskStatus.allCases, id: \.self) { status in
                     TaskifyChip(
                         title: status.displayTitle,
                         isSelected: task.status == status,
                         tone: .forStatus(status),
+                        isCompact: isCompact,
                         leading: {
                             TaskStatusIcon(status: status, size: 11)
                         }
@@ -354,16 +379,17 @@ struct TaskDetailInspectorView: View {
         }
     }
 
-    private var prioritySection: some View {
+    private func prioritySection(isCompact: Bool) -> some View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
             inspectorLabel("Priority")
 
-            HStack(spacing: 6) {
+            HStack(spacing: isCompact ? 4 : 6) {
                 ForEach(TaskPriority.allCases, id: \.self) { priority in
                     TaskifyChip(
                         title: priority.displayTitle,
                         isSelected: task.priority == priority,
                         tone: .forPriority(priority),
+                        isCompact: isCompact,
                         leading: {
                             if priority != .none {
                                 TaskPriorityIndicator(priority: priority)
@@ -379,16 +405,17 @@ struct TaskDetailInspectorView: View {
         }
     }
 
-    private var deadlineSection: some View {
+    private func deadlineSection(isCompact: Bool) -> some View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
             inspectorLabel("Deadline")
 
-            HStack(spacing: 6) {
+            HStack(spacing: isCompact ? 4 : 6) {
                 ForEach(TaskDuePreset.allCases) { preset in
                     TaskifyChip(
                         title: preset.title,
                         isSelected: matchedDuePreset == preset,
-                        tone: preset == .none ? .neutral : .accent
+                        tone: preset == .none ? .neutral : .accent,
+                        isCompact: isCompact
                     ) {
                         withAnimation(TaskifyTheme.Animation.smooth) {
                             isShowingCustomDatePicker = false
@@ -686,7 +713,7 @@ struct TaskDetailInspectorView: View {
 
     // MARK: - Footer
 
-    private var footerBar: some View {
+    private func footerBar(horizontalPadding: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.sm) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Created \(formattedTimestamp(task.createdAt))")
@@ -729,7 +756,7 @@ struct TaskDetailInspectorView: View {
             .offset(x: -9)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, horizontalPadding)
         .padding(.vertical, 14)
     }
 

@@ -6,11 +6,13 @@ struct SidebarRailView: View {
     let onSelectSection: (AppSection) -> Void
     let onToggleSidebar: () -> Void
     let onNewTask: () -> Void
+    var onShowKeyboardShortcuts: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.taskifyWindowActiveOverride) private var windowActiveOverride
     @ViewState private var isNewTaskHovered = false
+    @ViewState private var isShortcutsHovered = false
 
     private var isWindowActive: Bool {
         windowActiveOverride ?? appearsActive
@@ -59,9 +61,44 @@ struct SidebarRailView: View {
 
             Spacer(minLength: TaskifyTheme.Spacing.xs)
 
-            SidebarToggleButton(isSidebarVisible: true, action: onToggleSidebar)
+            HStack(spacing: 2) {
+                if let onShowKeyboardShortcuts {
+                    keyboardShortcutsButton(action: onShowKeyboardShortcuts)
+                }
+
+                SidebarToggleButton(isSidebarVisible: true, action: onToggleSidebar)
+            }
         }
         .frame(height: 26)
+    }
+
+    private func keyboardShortcutsButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "keyboard")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(
+                    isShortcutsHovered
+                        ? TaskifyTheme.Colors.textPrimary
+                        : (isWindowActive
+                            ? TaskifyTheme.Colors.textSecondary
+                            : TaskifyTheme.Colors.textTertiary)
+                )
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(isShortcutsHovered ? TaskifyTheme.Colors.hoverFill : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskifyTheme.Animation.quick) {
+                isShortcutsHovered = hovering
+            }
+        }
+        .help(ShellChromeCopy.keyboardShortcutsHelp)
+        .accessibilityLabel(ShellChromeCopy.keyboardShortcutsTitle)
+        .accessibilityHint("Shortcut ⌘/")
     }
 
     private var newTaskFooter: some View {

@@ -369,12 +369,14 @@ struct NoteEditorView: View {
                 axis: .vertical
             )
             .textFieldStyle(.plain)
-            .font(TaskifyTheme.Typography.noteTitle)
+            .font(
+                compact
+                    ? Font.system(size: 22, weight: .semibold, design: .serif)
+                    : TaskifyTheme.Typography.noteTitle
+            )
             .tracking(TaskifyTheme.Tracking.editorial)
             .foregroundStyle(TaskifyTheme.Colors.textPrimary)
-            .lineSpacing(4)
             .lineLimit(1...4)
-            .fixedSize(horizontal: false, vertical: true)
             .focused($focusedField, equals: .title)
             .onSubmit {
                 flushTitle(for: editingNoteId)

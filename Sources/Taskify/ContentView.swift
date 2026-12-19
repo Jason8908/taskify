@@ -19,6 +19,7 @@ struct ContentView<DetailContent: View>: View {
         ZStack {
             workspaceShell
                 .allowsHitTesting(!navigation.isAnyModalPresented)
+                .environment(\.taskifyModalPresented, navigation.isAnyModalPresented)
 
             modalOverlay
                 .allowsHitTesting(navigation.isAnyModalPresented)
@@ -29,6 +30,7 @@ struct ContentView<DetailContent: View>: View {
         .animation(TaskifyTheme.Animation.smooth, value: navigation.isSidebarVisible)
         .animation(TaskifyTheme.Animation.modal, value: navigation.isQuickAddPresented)
         .animation(TaskifyTheme.Animation.modal, value: navigation.isQuickAddReminderPresented)
+        .animation(TaskifyTheme.Animation.modal, value: navigation.isKeyboardShortcutsPresented)
         .frame(
             minWidth: TaskifyTheme.Layout.windowMinWidth,
             minHeight: TaskifyTheme.Layout.windowMinHeight
@@ -42,10 +44,13 @@ struct ContentView<DetailContent: View>: View {
                     selectedSection: navigation.selectedSection,
                     badgeCount: { badgeStore.badgeCount(for: $0) },
                     onSelectSection: { section in
-                        navigation.select(section)
+                        withAnimation(TaskifyTheme.Animation.quick) {
+                            navigation.select(section)
+                        }
                     },
                     onToggleSidebar: toggleSidebar,
-                    onNewTask: presentQuickAdd
+                    onNewTask: presentQuickAdd,
+                    onShowKeyboardShortcuts: toggleKeyboardShortcuts
                 )
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -61,7 +66,18 @@ struct ContentView<DetailContent: View>: View {
 
     private var modalOverlay: some View {
         GeometryReader { proxy in
-            let topOffset = max(72, min(148, proxy.size.height * 0.19))
+            let height = proxy.size.height
+            let quickAddTopOffset = max(
+                44,
+                min(148, height * (height < 560 ? 0.14 : 0.19))
+            )
+            let modalTransition = AnyTransition.asymmetric(
+                insertion: .opacity
+                    .combined(with: .scale(scale: 0.96, anchor: .top))
+                    .combined(with: .offset(y: -8)),
+                removal: .opacity
+                    .combined(with: .scale(scale: 0.97, anchor: .top))
+            )
 
             ZStack(alignment: .top) {
                 if navigation.isAnyModalPresented {
@@ -74,16 +90,8 @@ struct ContentView<DetailContent: View>: View {
 
                 if navigation.isQuickAddPresented {
                     QuickAddTaskSheet(onDismiss: dismissQuickAdd)
-                        .padding(.top, topOffset)
-                        .transition(
-                            .asymmetric(
-                                insertion: .opacity
-                                    .combined(with: .scale(scale: 0.96, anchor: .top))
-                                    .combined(with: .offset(y: -8)),
-                                removal: .opacity
-                                    .combined(with: .scale(scale: 0.97, anchor: .top))
-                            )
-                        )
+                        .padding(.top, quickAddTopOffset)
+                        .transition(modalTransition)
                 }
 
                 if navigation.isQuickAddReminderPresented {
@@ -91,19 +99,27 @@ struct ContentView<DetailContent: View>: View {
                         initialDraft: quickAddReminderInitialDraft,
                         onDismiss: dismissQuickAddReminder
                     )
-                    .padding(.top, topOffset)
-                    .transition(
-                        .asymmetric(
-                            insertion: .opacity
-                                .combined(with: .scale(scale: 0.96, anchor: .top))
-                                .combined(with: .offset(y: -8)),
-                            removal: .opacity
-                                .combined(with: .scale(scale: 0.97, anchor: .top))
+                    .padding(.top, quickAddTopOffset)
+                    .transition(modalTransition)
+                }
+
+                if navigation.isKeyboardShortcutsPresented {
+                    KeyboardShortcutsModal(onDismiss: dismissKeyboardShortcuts)
+                        .offset(y: height > 620 ? -18 : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .padding(.vertical, 20)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity
+                                    .combined(with: .scale(scale: 0.96, anchor: .center))
+                                    .combined(with: .offset(y: -6)),
+                                removal: .opacity
+                                    .combined(with: .scale(scale: 0.97, anchor: .center))
+                            )
                         )
-                    )
                 }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .frame(width: proxy.size.width, height: height, alignment: .top)
         }
         .onKeyPress(.escape) {
             guard navigation.isAnyModalPresented else { return .ignored }
@@ -146,11 +162,21 @@ struct ContentView<DetailContent: View>: View {
         }
     }
 
+    private func toggleKeyboardShortcuts() {
+        withAnimation(TaskifyTheme.Animation.modal) {
+            navigation.toggleKeyboardShortcuts()
+        }
+    }
+
+    private func dismissKeyboardShortcuts() {
+        withAnimation(TaskifyTheme.Animation.modal) {
+            navigation.dismissKeyboardShortcuts()
+        }
+    }
+
     private func dismissActiveModal() {
-        if navigation.isQuickAddReminderPresented {
-            dismissQuickAddReminder()
-        } else if navigation.isQuickAddPresented {
-            dismissQuickAdd()
+        withAnimation(TaskifyTheme.Animation.modal) {
+            _ = navigation.dismissActiveModal()
         }
     }
 }
@@ -160,6 +186,7 @@ extension ContentView where DetailContent == DefaultSectionDetailView {
         self.init(navigation: navigation, badgeStore: badgeStore) { section in
             DefaultSectionDetailView(
                 section: section,
+                navigation: navigation,
                 onRequestNewReminder: { initialDate, taskId in
                     withAnimation(TaskifyTheme.Animation.modal) {
                         navigation.presentQuickAddReminder(
@@ -175,22 +202,33 @@ extension ContentView where DetailContent == DefaultSectionDetailView {
 
 struct DefaultSectionDetailView: View {
     let section: AppSection
+    var navigation: AppNavigationState? = nil
     var onRequestNewReminder: ((Date?, UUID?) -> Void)? = nil
 
     var body: some View {
-        switch section {
-        case .today:
-            TodaySectionView(onRequestNewReminder: { date in
-                onRequestNewReminder?(date, nil)
-            })
-        case .calendar:
-            CalendarSectionView(onRequestNewReminder: { date in
-                onRequestNewReminder?(date, nil)
-            })
-        case .tasks:
-            TasksSectionView()
-        case .notes:
-            NotesSectionView()
+        ZStack {
+            switch section {
+            case .today:
+                TodaySectionView(onRequestNewReminder: { date in
+                    onRequestNewReminder?(date, nil)
+                })
+                .transition(.opacity)
+            case .calendar:
+                CalendarSectionView(
+                    navigation: navigation,
+                    onRequestNewReminder: { date in
+                        onRequestNewReminder?(date, nil)
+                    }
+                )
+                .transition(.opacity)
+            case .tasks:
+                TasksSectionView()
+                    .transition(.opacity)
+            case .notes:
+                NotesSectionView(navigation: navigation)
+                    .transition(.opacity)
+            }
         }
+        .animation(TaskifyTheme.Animation.quick, value: section)
     }
 }

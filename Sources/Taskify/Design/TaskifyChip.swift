@@ -66,6 +66,7 @@ struct TaskifyChip<Leading: View>: View {
     let isSelected: Bool
     let activeForeground: Color
     let activeBackground: Color
+    let isCompact: Bool
     private let leading: Leading
     let action: () -> Void
 
@@ -76,6 +77,7 @@ struct TaskifyChip<Leading: View>: View {
         isSelected: Bool,
         activeForeground: Color = TaskifyTheme.Colors.textPrimary,
         activeBackground: Color = TaskifyTheme.Colors.neutralFill,
+        isCompact: Bool = false,
         @ViewBuilder leading: () -> Leading,
         action: @escaping () -> Void
     ) {
@@ -83,6 +85,7 @@ struct TaskifyChip<Leading: View>: View {
         self.isSelected = isSelected
         self.activeForeground = activeForeground
         self.activeBackground = activeBackground
+        self.isCompact = isCompact
         self.leading = leading()
         self.action = action
     }
@@ -91,6 +94,7 @@ struct TaskifyChip<Leading: View>: View {
         title: String,
         isSelected: Bool,
         tone: TaskifyChipTone,
+        isCompact: Bool = false,
         @ViewBuilder leading: () -> Leading,
         action: @escaping () -> Void
     ) {
@@ -99,6 +103,7 @@ struct TaskifyChip<Leading: View>: View {
             isSelected: isSelected,
             activeForeground: tone.foreground,
             activeBackground: tone.background,
+            isCompact: isCompact,
             leading: leading,
             action: action
         )
@@ -106,14 +111,14 @@ struct TaskifyChip<Leading: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: isCompact ? 3.5 : 5) {
                 leading
                 Text(title)
                     .font(TaskifyTheme.Typography.caption.weight(isSelected ? .medium : .regular))
                     .lineLimit(1)
             }
             .foregroundStyle(isSelected ? activeForeground : TaskifyTheme.Colors.textSecondary)
-            .padding(.horizontal, 9)
+            .padding(.horizontal, isCompact ? 6.5 : 9)
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
@@ -155,6 +160,7 @@ extension TaskifyChip where Leading == EmptyView {
         isSelected: Bool,
         activeForeground: Color = TaskifyTheme.Colors.textPrimary,
         activeBackground: Color = TaskifyTheme.Colors.neutralFill,
+        isCompact: Bool = false,
         action: @escaping () -> Void
     ) {
         self.init(
@@ -162,6 +168,7 @@ extension TaskifyChip where Leading == EmptyView {
             isSelected: isSelected,
             activeForeground: activeForeground,
             activeBackground: activeBackground,
+            isCompact: isCompact,
             leading: { EmptyView() },
             action: action
         )
@@ -171,12 +178,14 @@ extension TaskifyChip where Leading == EmptyView {
         title: String,
         isSelected: Bool,
         tone: TaskifyChipTone,
+        isCompact: Bool = false,
         action: @escaping () -> Void
     ) {
         self.init(
             title: title,
             isSelected: isSelected,
             tone: tone,
+            isCompact: isCompact,
             leading: { EmptyView() },
             action: action
         )

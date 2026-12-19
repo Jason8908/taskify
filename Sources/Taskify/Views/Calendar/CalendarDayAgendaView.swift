@@ -95,7 +95,7 @@ struct CalendarDayAgendaView: View {
             }
         }
         .padding(.horizontal, 20)
-        .frame(height: 71, alignment: .center)
+        .frame(height: 72, alignment: .center)
     }
 
     // MARK: - Quick Add
