@@ -75,7 +75,12 @@ enum TaskifyTheme {
 
         // Brand interactive accent — Warm Terracotta / Coral
         static let terracottaLight = Swatch(hex: 0xD95D39)
+        static let terracottaHoverLight = Swatch(hex: 0xC8512E)
         static let terracottaDark = Swatch(hex: 0xE87452)
+        static let terracottaHoverDark = Swatch(hex: 0xF08362)
+
+        // Modal scrim
+        static let obsidianScrim = Swatch(hex: 0x09090B, alpha: 0.54)
 
         // Rationed 5% semantic accents
         static let goldLight = Swatch(hex: 0xD99B26)
@@ -201,6 +206,14 @@ enum TaskifyTheme {
                 light: Palette.terracottaLight,
                 dark: Palette.terracottaDark
             )
+            static let accentHover = Palette.adaptiveNSColor(
+                light: Palette.terracottaHoverLight,
+                dark: Palette.terracottaHoverDark
+            )
+            static let accentButtonText = Palette.adaptiveNSColor(
+                light: Palette.pureWhite,
+                dark: Palette.obsidianOuterRail
+            )
             static let accentFill = Palette.adaptiveNSColor(
                 light: Palette.terracottaLight.withAlpha(0.11),
                 dark: Palette.terracottaDark.withAlpha(0.14)
@@ -212,6 +225,16 @@ enum TaskifyTheme {
             static let accentBorder = Palette.adaptiveNSColor(
                 light: Palette.terracottaLight.withAlpha(0.26),
                 dark: Palette.terracottaDark.withAlpha(0.32)
+            )
+
+            // Overlay & progress surfaces
+            static let modalScrim = Palette.adaptiveNSColor(
+                light: Palette.inkPrimary.withAlpha(0.18),
+                dark: Palette.obsidianScrim
+            )
+            static let progressTrack = Palette.adaptiveNSColor(
+                light: Palette.inkPrimary.withAlpha(0.075),
+                dark: Palette.obsidianInkPrimary.withAlpha(0.09)
             )
 
             // Rationed section accents
@@ -330,9 +353,15 @@ enum TaskifyTheme {
 
         // Brand interactive accent
         static let accent = Color(nsColor: NS.accent)
+        static let accentHover = Color(nsColor: NS.accentHover)
+        static let accentButtonText = Color(nsColor: NS.accentButtonText)
         static let accentFill = Color(nsColor: NS.accentFill)
         static let accentHoverFill = Color(nsColor: NS.accentHoverFill)
         static let accentBorder = Color(nsColor: NS.accentBorder)
+
+        // Overlay & progress surfaces
+        static let modalScrim = Color(nsColor: NS.modalScrim)
+        static let progressTrack = Color(nsColor: NS.progressTrack)
 
         // Rationed section accents
         static let today = Color(nsColor: NS.today)
@@ -475,12 +504,14 @@ enum TaskifyTheme {
         static let contentMaxWidth: CGFloat = 760
         static let contentHorizontalPadding: CGFloat = 32
         static let contentVerticalPadding: CGFloat = 24
-        static let quickAddWidth: CGFloat = 480
+        static let quickAddWidth: CGFloat = 540
     }
 
     enum Animation {
         static let quick = SwiftUI.Animation.easeOut(duration: 0.14)
         static let smooth = SwiftUI.Animation.spring(response: 0.24, dampingFraction: 0.88)
+        static let checkbox = SwiftUI.Animation.spring(response: 0.28, dampingFraction: 0.68)
+        static let modal = SwiftUI.Animation.spring(response: 0.26, dampingFraction: 0.86)
     }
 }
 

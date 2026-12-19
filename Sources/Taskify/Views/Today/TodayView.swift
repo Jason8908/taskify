@@ -136,11 +136,20 @@ struct TodayView: View {
     private var mainColumn: some View {
         VStack(spacing: 0) {
             VStack(spacing: TaskifyTheme.Spacing.md) {
-                SectionHeaderView(
-                    AppSection.today.title,
-                    subtitle: viewModel.formattedDateSubtitle(locale: locale),
-                    count: viewModel.remainingItemCount > 0 ? viewModel.remainingItemCount : nil
-                )
+                VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.sm) {
+                    SectionHeaderView(
+                        AppSection.today.title,
+                        subtitle: viewModel.formattedDateSubtitle(locale: locale),
+                        count: viewModel.remainingItemCount > 0 ? viewModel.remainingItemCount : nil,
+                        showsDivider: !viewModel.progress.isVisible
+                    )
+
+                    if viewModel.progress.isVisible {
+                        dailyProgressBar(viewModel.progress)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+                .animation(TaskifyTheme.Animation.smooth, value: viewModel.progress.isVisible)
 
                 quickAddBar
 
@@ -159,6 +168,50 @@ struct TodayView: View {
                 agendaScrollView
             }
         }
+    }
+
+    private func dailyProgressBar(_ progress: TodayProgress) -> some View {
+        let fillColor = progress.isComplete
+            ? TaskifyTheme.Colors.done
+            : TaskifyTheme.Colors.accent
+
+        return HStack(spacing: TaskifyTheme.Spacing.sm) {
+            GeometryReader { proxy in
+                let trackWidth = proxy.size.width
+                let barHeight: CGFloat = 4
+                let fillWidth: CGFloat = progress.fraction > 0
+                    ? max(barHeight, trackWidth * progress.fraction)
+                    : 0
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(TaskifyTheme.Colors.progressTrack)
+
+                    if fillWidth > 0 {
+                        Capsule()
+                            .fill(fillColor)
+                            .frame(width: min(trackWidth, fillWidth))
+                    }
+                }
+            }
+            .frame(height: 4)
+
+            Text(progress.label)
+                .font(TaskifyTheme.Typography.monoMeta)
+                .foregroundStyle(
+                    progress.isComplete
+                        ? TaskifyTheme.Colors.done
+                        : TaskifyTheme.Colors.textTertiary
+                )
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.bottom, 2)
+        .animation(TaskifyTheme.Animation.smooth, value: progress.fraction)
+        .animation(TaskifyTheme.Animation.smooth, value: progress.isComplete)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily progress")
+        .accessibilityValue("\(progress.label), \(Int((progress.fraction * 100).rounded())) percent")
     }
 
     private var quickAddBar: some View {

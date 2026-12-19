@@ -23,38 +23,89 @@ extension TaskPriority {
 
 struct TaskStatusIcon: View {
     let status: TaskStatus
-    var size: CGFloat = 15
+    var size: CGFloat = 16
+    var isHovered: Bool = false
+
+    private var cornerRadius: CGFloat {
+        size * (5.0 / 16.0)
+    }
+
+    private var strokeWidth: CGFloat {
+        max(1.25, size * 0.092)
+    }
+
+    private var outerShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    }
 
     var body: some View {
         ZStack {
             switch status {
             case .todo:
-                Circle()
-                    .strokeBorder(TaskifyTheme.Colors.textTertiary, lineWidth: strokeWidth)
+                outerShape
+                    .fill(isHovered ? TaskifyTheme.Colors.accentFill.opacity(0.65) : .clear)
+                outerShape
+                    .strokeBorder(
+                        isHovered
+                            ? TaskifyTheme.Colors.accent
+                            : TaskifyTheme.Colors.textTertiary.opacity(0.78),
+                        lineWidth: strokeWidth
+                    )
 
             case .inProgress:
-                Circle()
+                outerShape
+                    .fill(TaskifyTheme.Colors.inProgressFill.opacity(isHovered ? 0.90 : 0.55))
+                outerShape
                     .strokeBorder(TaskifyTheme.Colors.inProgress, lineWidth: strokeWidth)
-                Circle()
-                    .trim(from: 0, to: 0.5)
-                    .fill(TaskifyTheme.Colors.inProgress)
-                    .rotationEffect(.degrees(-90))
-                    .padding(size * 0.19)
+                inProgressFill
 
             case .done:
-                Circle()
-                    .fill(TaskifyTheme.Colors.done)
+                outerShape
+                    .fill(TaskifyTheme.Colors.done.opacity(isHovered ? 0.88 : 1.0))
+                    .transition(.scale(scale: 0.78).combined(with: .opacity))
                 Image(systemName: "checkmark")
-                    .font(.system(size: size * 0.52, weight: .bold))
+                    .font(.system(size: size * 0.54, weight: .bold))
                     .foregroundStyle(TaskifyTheme.Colors.doneCheckmark)
+                    .transition(.scale(scale: 0.45).combined(with: .opacity))
             }
         }
         .frame(width: size, height: size)
+        .animation(TaskifyTheme.Animation.checkbox, value: status)
+        .animation(TaskifyTheme.Animation.quick, value: isHovered)
+        .keyframeAnimator(initialValue: 1.0, trigger: status == .done) { content, scale in
+            content.scaleEffect(scale)
+        } keyframes: { _ in
+            KeyframeTrack {
+                SpringKeyframe(
+                    status == .done ? 1.13 : 0.94,
+                    duration: 0.11,
+                    spring: .snappy(duration: 0.16, extraBounce: 0.22)
+                )
+                SpringKeyframe(
+                    1.0,
+                    duration: 0.24,
+                    spring: .bouncy(duration: 0.24, extraBounce: 0.16)
+                )
+            }
+        }
         .accessibilityLabel(status.displayTitle)
     }
 
-    private var strokeWidth: CGFloat {
-        max(1.25, size * 0.1)
+    private var inProgressFill: some View {
+        let inset = max(2.2, size * 0.205)
+        let innerSize = max(0, size - inset * 2)
+        let innerRadius = max(1.4, cornerRadius - inset * 0.65)
+
+        return RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+            .fill(TaskifyTheme.Colors.inProgress)
+            .frame(width: innerSize, height: innerSize)
+            .mask(
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .frame(width: innerSize * 0.52)
+                    Spacer(minLength: 0)
+                }
+            )
     }
 }
 
@@ -161,25 +212,35 @@ struct DueDatePill: View {
         self.showsIcon = showsIcon
     }
 
+    @ViewBuilder
     var body: some View {
-        HStack(spacing: TaskifyTheme.Spacing.xxs) {
-            if showsIcon {
-                Image(systemName: "calendar")
-                    .font(.system(size: 10, weight: .medium))
-            }
+        switch formatted.displayStyle {
+        case .overduePill, .todayPill:
+            HStack(spacing: TaskifyTheme.Spacing.xxs) {
+                if showsIcon {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10, weight: .medium))
+                }
 
+                Text(formatted.text)
+                    .font(TaskifyTheme.Typography.numericCaption)
+            }
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                    .fill(backgroundColor)
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+
+        case .inlinePlain:
             Text(formatted.text)
-                .font(TaskifyTheme.Typography.numericCaption)
+                .font(TaskifyTheme.Typography.monoMeta)
+                .foregroundStyle(foregroundColor)
+                .accessibilityLabel(accessibilityText)
         }
-        .foregroundStyle(foregroundColor)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
-                .fill(backgroundColor)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
     }
 
     private var foregroundColor: Color {
@@ -195,8 +256,7 @@ struct DueDatePill: View {
         switch formatted.urgency {
         case .overdue: TaskifyTheme.Colors.overdueFill
         case .today: TaskifyTheme.Colors.todayFill
-        case .upcoming: TaskifyTheme.Colors.subtleFill
-        case .neutral: TaskifyTheme.Colors.subtleFill.opacity(0.7)
+        case .upcoming, .neutral: .clear
         }
     }
 

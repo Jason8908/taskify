@@ -4,9 +4,13 @@ struct QuickAddTaskSheet: View {
     @Environment(\.appDatabase) private var database
     @Environment(\.dismiss) private var dismiss
 
+    private let onDismiss: (() -> Void)?
+
     @ViewState private var draft: QuickAddTaskDraft
     @ViewState private var isSubmitting = false
     @ViewState private var errorMessage: String?
+    @ViewState private var isCancelHovered = false
+    @ViewState private var isAddHovered = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -14,8 +18,16 @@ struct QuickAddTaskSheet: View {
         case details
     }
 
-    init(initialDraft: QuickAddTaskDraft = QuickAddTaskDraft()) {
+    init(
+        initialDraft: QuickAddTaskDraft = QuickAddTaskDraft(),
+        onDismiss: (() -> Void)? = nil
+    ) {
         _draft = ViewState(wrappedValue: initialDraft)
+        self.onDismiss = onDismiss
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: TaskifyTheme.Radius.sheet, style: .continuous)
     }
 
     var body: some View {
@@ -24,10 +36,11 @@ struct QuickAddTaskSheet: View {
                 TextField(
                     "Task title",
                     text: $draft.title,
-                    prompt: Text("New task").foregroundStyle(TaskifyTheme.Colors.textSecondary.opacity(0.6))
+                    prompt: Text("New task").foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.75))
                 )
                 .textFieldStyle(.plain)
                 .font(TaskifyTheme.Typography.sheetInputTitle)
+                .tracking(TaskifyTheme.Tracking.snug)
                 .foregroundStyle(TaskifyTheme.Colors.textPrimary)
                 .focused($focusedField, equals: .title)
                 .onSubmit {
@@ -38,21 +51,22 @@ struct QuickAddTaskSheet: View {
                 TextField(
                     "Task notes",
                     text: $draft.details,
-                    prompt: Text("Add notes…").foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.8)),
+                    prompt: Text("Add notes or details…").foregroundStyle(TaskifyTheme.Colors.textTertiary.opacity(0.75)),
                     axis: .vertical
                 )
                 .textFieldStyle(.plain)
                 .font(TaskifyTheme.Typography.body)
                 .foregroundStyle(TaskifyTheme.Colors.textSecondary)
-                .lineLimit(1...5)
+                .lineSpacing(2)
+                .lineLimit(2...5)
                 .focused($focusedField, equals: .details)
                 .accessibilityLabel("Task notes")
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.top, 20)
-            .padding(.bottom, TaskifyTheme.Spacing.md + 2)
+            .padding(.bottom, TaskifyTheme.Spacing.md)
 
-            VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 10) {
                 dueDateRow
 
                 if draft.duePreset == .custom {
@@ -62,42 +76,141 @@ struct QuickAddTaskSheet: View {
 
                 priorityRow
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.bottom, 18)
 
             if let errorMessage {
-                Text(errorMessage)
-                    .font(TaskifyTheme.Typography.caption)
-                    .foregroundStyle(TaskifyTheme.Colors.overdue)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, TaskifyTheme.Spacing.sm)
+                HStack(spacing: TaskifyTheme.Spacing.xs) {
+                    Image(systemName: "exclamationmark.circle")
+                        .font(.system(size: 11.5, weight: .medium))
+                    Text(errorMessage)
+                        .font(TaskifyTheme.Typography.caption)
+                }
+                .foregroundStyle(TaskifyTheme.Colors.overdue)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(TaskifyTheme.Colors.overdueFill)
+                )
+                .padding(.horizontal, 22)
+                .padding(.bottom, TaskifyTheme.Spacing.sm)
             }
 
             TaskifyHairline()
 
-            HStack(spacing: TaskifyTheme.Spacing.xs) {
-                Spacer()
-
-                Button("Cancel") {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Add Task") {
-                    submitIfValid()
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!draft.canSubmit || isSubmitting)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, TaskifyTheme.Spacing.sm)
+            actionBar
         }
         .frame(width: TaskifyTheme.Layout.quickAddWidth)
         .fixedSize(horizontal: false, vertical: true)
-        .background(TaskifyTheme.Colors.canvas)
+        .background(TaskifyTheme.Colors.elevatedSurface)
+        .clipShape(cardShape)
+        .overlay(
+            cardShape
+                .strokeBorder(TaskifyTheme.Colors.subtleBorder, lineWidth: 1)
+                .allowsHitTesting(false)
+        )
+        .taskifyTopRim(cornerRadius: TaskifyTheme.Radius.sheet)
+        .taskifyFloatingShadow()
+        .onExitCommand(perform: handleDismiss)
         .task {
             focusedField = .title
+        }
+    }
+
+    private var actionBar: some View {
+        let isEnabled = draft.canSubmit && !isSubmitting
+
+        return HStack(spacing: TaskifyTheme.Spacing.sm) {
+            Button(action: handleDismiss) {
+                HStack(spacing: 6) {
+                    Text("Cancel")
+                        .font(TaskifyTheme.Typography.callout.weight(.medium))
+                        .foregroundStyle(
+                            isCancelHovered
+                                ? TaskifyTheme.Colors.textPrimary
+                                : TaskifyTheme.Colors.textSecondary
+                        )
+
+                    KeycapView("Esc")
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous)
+                        .fill(isCancelHovered ? TaskifyTheme.Colors.hoverFill : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.small, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .onHover { hovering in
+                withAnimation(TaskifyTheme.Animation.quick) {
+                    isCancelHovered = hovering
+                }
+            }
+            .accessibilityLabel("Cancel")
+            .accessibilityHint("Shortcut Escape")
+
+            Spacer(minLength: TaskifyTheme.Spacing.sm)
+
+            HStack(spacing: TaskifyTheme.Spacing.xs) {
+                KeycapView("⌘↩")
+                    .opacity(isEnabled ? 1.0 : 0.55)
+
+                Button(action: submitIfValid) {
+                    Text(isSubmitting ? "Adding…" : "Add Task")
+                        .font(TaskifyTheme.Typography.callout.weight(.semibold))
+                        .foregroundStyle(
+                            isEnabled
+                                ? TaskifyTheme.Colors.accentButtonText
+                                : TaskifyTheme.Colors.textTertiary
+                        )
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                                .fill(addButtonBackground(isEnabled: isEnabled))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
+                                .strokeBorder(
+                                    isEnabled ? Color.clear : TaskifyTheme.Colors.hairline,
+                                    lineWidth: 1
+                                )
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!isEnabled)
+                .onHover { hovering in
+                    withAnimation(TaskifyTheme.Animation.quick) {
+                        isAddHovered = hovering
+                    }
+                }
+                .accessibilityLabel("Add Task")
+                .accessibilityHint("Shortcut Command Return")
+            }
+            .animation(TaskifyTheme.Animation.quick, value: isEnabled)
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 20)
+        .padding(.vertical, 11)
+        .background(TaskifyTheme.Colors.inspector.opacity(0.55))
+    }
+
+    private func addButtonBackground(isEnabled: Bool) -> Color {
+        guard isEnabled else { return TaskifyTheme.Colors.subtleFill }
+        return isAddHovered ? TaskifyTheme.Colors.accentHover : TaskifyTheme.Colors.accent
+    }
+
+    private func handleDismiss() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            dismiss()
         }
     }
 
@@ -188,7 +301,7 @@ struct QuickAddTaskSheet: View {
         Task {
             do {
                 try await snapshot.submit(to: database.tasks)
-                dismiss()
+                handleDismiss()
             } catch {
                 isSubmitting = false
                 errorMessage = "Could not save task. Please try again."

@@ -74,10 +74,10 @@ struct TaskRowView: View {
 
     private var statusButton: some View {
         Button(action: onToggleCompletion) {
-            TaskStatusIcon(status: task.status, size: 16)
-                .scaleEffect(isStatusHovered ? 1.08 : 1.0)
+            TaskStatusIcon(status: task.status, size: 16, isHovered: isStatusHovered)
+                .scaleEffect(isStatusHovered ? 1.06 : 1.0)
                 .frame(width: 22, height: 22)
-                .contentShape(Circle())
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering in
