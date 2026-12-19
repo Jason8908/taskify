@@ -4,9 +4,13 @@ struct QuickAddTaskSheet: View {
     @Environment(\.appDatabase) private var database
     @Environment(\.dismiss) private var dismiss
 
+    private let referenceDate: Date
+    private let calendar: Calendar
+    private let locale: Locale
     private let onDismiss: (() -> Void)?
 
     @ViewState private var draft: QuickAddTaskDraft
+    @ViewState private var isDatePickerExpanded: Bool
     @ViewState private var isSubmitting = false
     @ViewState private var errorMessage: String?
     @ViewState private var isCancelHovered = false
@@ -20,9 +24,16 @@ struct QuickAddTaskSheet: View {
 
     init(
         initialDraft: QuickAddTaskDraft = QuickAddTaskDraft(),
+        referenceDate: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = .autoupdatingCurrent,
         onDismiss: (() -> Void)? = nil
     ) {
         _draft = ViewState(wrappedValue: initialDraft)
+        _isDatePickerExpanded = ViewState(wrappedValue: initialDraft.duePreset == .custom)
+        self.referenceDate = referenceDate
+        self.calendar = calendar
+        self.locale = locale
         self.onDismiss = onDismiss
     }
 
@@ -226,7 +237,17 @@ struct QuickAddTaskSheet: View {
                         tone: preset == .none ? .neutral : .accent
                     ) {
                         withAnimation(TaskifyTheme.Animation.smooth) {
-                            draft.duePreset = preset
+                            if preset == .custom {
+                                if draft.duePreset == .custom {
+                                    isDatePickerExpanded.toggle()
+                                } else {
+                                    draft.duePreset = .custom
+                                    isDatePickerExpanded = true
+                                }
+                            } else {
+                                draft.duePreset = preset
+                                isDatePickerExpanded = false
+                            }
                         }
                     }
                 }
@@ -235,18 +256,25 @@ struct QuickAddTaskSheet: View {
     }
 
     private var customDateRow: some View {
-        HStack(alignment: .center, spacing: TaskifyTheme.Spacing.sm) {
-            DatePicker(
-                "Due date",
-                selection: $draft.customDueDate,
-                displayedComponents: .date
-            )
-            .datePickerStyle(.compact)
-            .labelsHidden()
+        let formattedDue = DueDateFormatter.format(
+            draft.customDueDate,
+            relativeTo: referenceDate,
+            calendar: calendar,
+            locale: locale
+        )
 
-            DueDatePill(date: draft.customDueDate, showsIcon: false)
-
-            Spacer()
+        return TaskifyDatePicker(
+            selection: $draft.customDueDate,
+            isExpanded: $isDatePickerExpanded,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            locale: locale,
+            style: .recessed,
+            accessibilityLabel: "Due date"
+        ) {
+            if formattedDue.displayStyle != .inlinePlain {
+                DueDatePill(formatted: formattedDue, showsIcon: false)
+            }
         }
         .padding(.leading, 72)
     }

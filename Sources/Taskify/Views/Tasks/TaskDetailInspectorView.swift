@@ -32,10 +32,12 @@ struct TaskDetailInspectorView: View {
     @ViewState private var lastSyncedDetails: String
     @ViewState private var titleSaveTask: Task<Void, Never>?
     @ViewState private var detailsSaveTask: Task<Void, Never>?
-    @ViewState private var isShowingCustomDatePicker = false
+    @ViewState private var isShowingCustomDatePicker: Bool
+    @ViewState private var isDeadlinePickerExpanded: Bool
     @ViewState private var customPickerDraftDate: Date
     @ViewState private var isAddingReminder: Bool
-    @ViewState private var isShowingCustomReminderPicker = false
+    @ViewState private var isShowingCustomReminderPicker: Bool
+    @ViewState private var isReminderDateTimePickerExpanded: Bool
     @ViewState private var customReminderDraftDate: Date
     @ViewState private var suppressFlushOnDisappear = false
     @ViewState private var isBackHovered = false
@@ -70,7 +72,9 @@ struct TaskDetailInspectorView: View {
         onDeleteReminder: ((UUID) -> Void)? = nil,
         onDelete: @escaping (UUID) -> Void,
         onClose: @escaping () -> Void,
-        initiallyExpandedAddReminder: Bool = false
+        initiallyExpandedAddReminder: Bool = false,
+        initiallyExpandedCustomDeadline: Bool = false,
+        initiallyExpandedCustomReminder: Bool = false
     ) {
         self.task = task
         self.backTitle = backTitle
@@ -96,8 +100,12 @@ struct TaskDetailInspectorView: View {
         _draftDetails = ViewState(wrappedValue: task.details)
         _lastSyncedTitle = ViewState(wrappedValue: task.title)
         _lastSyncedDetails = ViewState(wrappedValue: task.details)
+        _isShowingCustomDatePicker = ViewState(wrappedValue: initiallyExpandedCustomDeadline)
+        _isDeadlinePickerExpanded = ViewState(wrappedValue: initiallyExpandedCustomDeadline)
         _customPickerDraftDate = ViewState(wrappedValue: task.dueAt ?? referenceDate)
-        _isAddingReminder = ViewState(wrappedValue: initiallyExpandedAddReminder)
+        _isAddingReminder = ViewState(wrappedValue: initiallyExpandedAddReminder || initiallyExpandedCustomReminder)
+        _isShowingCustomReminderPicker = ViewState(wrappedValue: initiallyExpandedCustomReminder)
+        _isReminderDateTimePickerExpanded = ViewState(wrappedValue: initiallyExpandedCustomReminder)
         let defaultReminderTime = calendar.date(byAdding: .hour, value: 1, to: referenceDate)
             ?? referenceDate.addingTimeInterval(3600)
         _customReminderDraftDate = ViewState(wrappedValue: defaultReminderTime)
@@ -127,7 +135,7 @@ struct TaskDetailInspectorView: View {
                             deadlineSection(isCompact: isCompact)
 
                             if onAddReminder != nil || !reminders.isEmpty {
-                                remindersSection
+                                remindersSection(isCompact: isCompact)
                                     .id("inspector-reminders-section")
                             }
                         }
@@ -142,6 +150,13 @@ struct TaskDetailInspectorView: View {
                         }
                     }
                     .onChange(of: isShowingCustomReminderPicker) { _, expanded in
+                        if expanded {
+                            withAnimation(TaskifyTheme.Animation.smooth) {
+                                scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
+                            }
+                        }
+                    }
+                    .onChange(of: isReminderDateTimePickerExpanded) { _, expanded in
                         if expanded {
                             withAnimation(TaskifyTheme.Animation.smooth) {
                                 scrollProxy.scrollTo("inspector-reminders-section", anchor: .bottom)
@@ -198,11 +213,18 @@ struct TaskDetailInspectorView: View {
             lastSyncedDetails = task.details
             customPickerDraftDate = task.dueAt ?? referenceDate
             isShowingCustomDatePicker = false
+            isDeadlinePickerExpanded = false
             isAddingReminder = false
             isShowingCustomReminderPicker = false
+            isReminderDateTimePickerExpanded = false
             customReminderDraftDate = defaultCustomReminderDate()
             suppressFlushOnDisappear = false
             focusedField = nil
+        }
+        .onChange(of: isDeadlinePickerExpanded) { _, expanded in
+            if !expanded, task.dueAt == nil {
+                isShowingCustomDatePicker = false
+            }
         }
         .onChange(of: task.title) { _, newTitle in
             guard task.id == editingTaskId else { return }
@@ -406,8 +428,27 @@ struct TaskDetailInspectorView: View {
     }
 
     private func deadlineSection(isCompact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
-            inspectorLabel("Deadline")
+        let formattedUrgencyDue: FormattedDueDate? = task.dueAt.flatMap { dueAt in
+            let formatted = DueDateFormatter.format(
+                dueAt,
+                isCompleted: task.status == .done,
+                relativeTo: referenceDate,
+                calendar: calendar,
+                locale: locale
+            )
+            return formatted.displayStyle != .inlinePlain ? formatted : nil
+        }
+
+        return VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
+            HStack(alignment: .center, spacing: 6) {
+                inspectorLabel("Deadline")
+
+                Spacer(minLength: 0)
+
+                if let formattedUrgencyDue {
+                    DueDatePill(formatted: formattedUrgencyDue, showsIcon: false)
+                }
+            }
 
             HStack(spacing: isCompact ? 4 : 6) {
                 ForEach(TaskDuePreset.allCases) { preset in
@@ -419,6 +460,7 @@ struct TaskDetailInspectorView: View {
                     ) {
                         withAnimation(TaskifyTheme.Animation.smooth) {
                             isShowingCustomDatePicker = false
+                            isDeadlinePickerExpanded = false
                             onApplyDuePreset(preset, task.id)
                         }
                     }
@@ -426,27 +468,16 @@ struct TaskDetailInspectorView: View {
             }
 
             if task.dueAt != nil || isShowingCustomDatePicker {
-                HStack(spacing: TaskifyTheme.Spacing.xs) {
-                    DatePicker(
-                        "Due date",
-                        selection: dueDateBinding,
-                        displayedComponents: .date
-                    )
-                    .datePickerStyle(.compact)
-                    .labelsHidden()
-
-                    if let dueAt = task.dueAt {
-                        DueDatePill(
-                            date: dueAt,
-                            isCompleted: task.status == .done,
-                            relativeTo: referenceDate,
-                            calendar: calendar,
-                            showsIcon: false
-                        )
-                    }
-
-                    Spacer(minLength: 0)
-                }
+                TaskifyDatePicker(
+                    selection: dueDateBinding,
+                    isExpanded: $isDeadlinePickerExpanded,
+                    referenceDate: referenceDate,
+                    calendar: calendar,
+                    locale: locale,
+                    style: .card,
+                    expandsTriggerToFullWidth: true,
+                    accessibilityLabel: "Due date"
+                )
                 .padding(.top, 2)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
@@ -462,6 +493,7 @@ struct TaskDetailInspectorView: View {
                     customPickerDraftDate = referenceDate
                     withAnimation(TaskifyTheme.Animation.smooth) {
                         isShowingCustomDatePicker = true
+                        isDeadlinePickerExpanded = true
                     }
                 }
                 .padding(.top, 2)
@@ -495,7 +527,7 @@ struct TaskDetailInspectorView: View {
 
     // MARK: - Reminders
 
-    private var remindersSection: some View {
+    private func remindersSection(isCompact: Bool) -> some View {
         VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 inspectorLabel("Reminders")
@@ -513,6 +545,7 @@ struct TaskDetailInspectorView: View {
                         withAnimation(TaskifyTheme.Animation.smooth) {
                             isAddingReminder = false
                             isShowingCustomReminderPicker = false
+                            isReminderDateTimePickerExpanded = false
                         }
                     }
                     .buttonStyle(.plain)
@@ -556,7 +589,7 @@ struct TaskDetailInspectorView: View {
 
             if onAddReminder != nil {
                 if isAddingReminder {
-                    inlineAddReminderPanel
+                    inlineAddReminderPanel(isCompact: isCompact)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 } else {
                     TaskifyChip(
@@ -572,6 +605,7 @@ struct TaskDetailInspectorView: View {
                         withAnimation(TaskifyTheme.Animation.smooth) {
                             isAddingReminder = true
                             isShowingCustomReminderPicker = false
+                            isReminderDateTimePickerExpanded = false
                         }
                     }
                     .padding(.top, reminders.isEmpty ? 2 : 4)
@@ -580,15 +614,16 @@ struct TaskDetailInspectorView: View {
         }
     }
 
-    private var inlineAddReminderPanel: some View {
+    private func inlineAddReminderPanel(isCompact: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: TaskifyTheme.Radius.medium, style: .continuous)
 
         return VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
-            HStack(spacing: 5) {
+            HStack(spacing: isCompact ? 3.5 : 5) {
                 TaskifyChip(
                     title: "In 1h",
                     isSelected: false,
-                    tone: .accent
+                    tone: .accent,
+                    isCompact: isCompact
                 ) {
                     let target = QuickAddReminderDraft(preset: .in1Hour)
                         .resolvedRemindAt(relativeTo: referenceDate, calendar: calendar)
@@ -599,7 +634,8 @@ struct TaskDetailInspectorView: View {
                 TaskifyChip(
                     title: "Tomorrow 9 AM",
                     isSelected: false,
-                    tone: .accent
+                    tone: .accent,
+                    isCompact: isCompact
                 ) {
                     let target = QuickAddReminderDraft(preset: .tomorrowMorning)
                         .resolvedRemindAt(relativeTo: referenceDate, calendar: calendar)
@@ -610,10 +646,12 @@ struct TaskDetailInspectorView: View {
                 TaskifyChip(
                     title: "Custom…",
                     isSelected: isShowingCustomReminderPicker,
-                    tone: .accent
+                    tone: .accent,
+                    isCompact: isCompact
                 ) {
                     withAnimation(TaskifyTheme.Animation.smooth) {
                         isShowingCustomReminderPicker.toggle()
+                        isReminderDateTimePickerExpanded = isShowingCustomReminderPicker
                         if isShowingCustomReminderPicker {
                             customReminderDraftDate = defaultCustomReminderDate()
                         }
@@ -626,13 +664,18 @@ struct TaskDetailInspectorView: View {
 
             if isShowingCustomReminderPicker {
                 VStack(alignment: .leading, spacing: TaskifyTheme.Spacing.xs) {
-                    DatePicker(
-                        "Remind at",
+                    TaskifyDateTimePicker(
                         selection: $customReminderDraftDate,
-                        displayedComponents: [.date, .hourAndMinute]
+                        isExpanded: $isReminderDateTimePickerExpanded,
+                        referenceDate: referenceDate,
+                        calendar: calendar,
+                        locale: locale,
+                        style: .embedded,
+                        expandsTriggerToFullWidth: true,
+                        accessibilityLabel: "Remind at"
                     )
-                    .datePickerStyle(.compact)
-                    .labelsHidden()
+
+                    TaskifyHairline()
 
                     HStack(spacing: TaskifyTheme.Spacing.xs) {
                         Spacer(minLength: 0)
@@ -640,6 +683,7 @@ struct TaskDetailInspectorView: View {
                         Button("Cancel") {
                             withAnimation(TaskifyTheme.Animation.smooth) {
                                 isShowingCustomReminderPicker = false
+                                isReminderDateTimePickerExpanded = false
                                 isAddingReminder = false
                             }
                         }
@@ -673,6 +717,7 @@ struct TaskDetailInspectorView: View {
                             }
                         }
                     }
+                    .padding(.top, 2)
                 }
                 .padding(.top, 2)
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -703,6 +748,7 @@ struct TaskDetailInspectorView: View {
         withAnimation(TaskifyTheme.Animation.smooth) {
             isAddingReminder = false
             isShowingCustomReminderPicker = false
+            isReminderDateTimePickerExpanded = false
         }
         if let reminderCoordinator {
             Task {
