@@ -22,34 +22,6 @@ struct CalendarPlaceholderView: View {
     }
 }
 
-struct NotesPlaceholderView: View {
-    let noteCount: Int
-
-    var body: some View {
-        SectionPlaceholderContainer {
-            SectionHeaderView(
-                AppSection.notes.title,
-                subtitle: "Thoughts and linked references",
-                count: noteCount > 0 ? noteCount : nil
-            )
-        } content: {
-            if noteCount == 0 {
-                EmptyStateView(
-                    systemImage: AppSection.notes.systemImage,
-                    title: "No notes yet",
-                    message: "Keep standalone notes or attach reference notes directly to your tasks."
-                )
-            } else {
-                EmptyStateView(
-                    systemImage: AppSection.notes.systemImage,
-                    title: noteCount == 1 ? "1 saved note" : "\(noteCount) saved notes",
-                    message: "The Notes workspace is coming next."
-                )
-            }
-        }
-    }
-}
-
 private struct SectionPlaceholderContainer<Header: View, Content: View>: View {
     private let header: Header
     private let content: Content

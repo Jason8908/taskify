@@ -56,7 +56,7 @@ struct ContentView: View {
         case .tasks:
             TasksSectionView()
         case .notes:
-            NotesPlaceholderView(noteCount: badgeStore.counts.notes)
+            NotesSectionView()
         }
     }
 }
