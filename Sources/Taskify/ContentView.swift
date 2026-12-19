@@ -50,10 +50,7 @@ struct ContentView: View {
     private var detailContent: some View {
         switch navigation.selectedSection {
         case .today:
-            TodayPlaceholderView(
-                taskCount: badgeStore.counts.today,
-                onQuickAdd: navigation.presentQuickAdd
-            )
+            TodaySectionView()
         case .calendar:
             CalendarPlaceholderView()
         case .tasks:

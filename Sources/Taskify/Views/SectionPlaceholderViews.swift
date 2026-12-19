@@ -1,43 +1,6 @@
 import Foundation
 import SwiftUI
 
-struct TodayPlaceholderView: View {
-    let taskCount: Int
-    let onQuickAdd: () -> Void
-
-    var body: some View {
-        SectionPlaceholderContainer {
-            SectionHeaderView(
-                AppSection.today.title,
-                subtitle: Self.formattedTodayDate(),
-                count: taskCount > 0 ? taskCount : nil
-            )
-        } content: {
-            if taskCount == 0 {
-                EmptyStateView(
-                    systemImage: AppSection.today.systemImage,
-                    title: "Your day is clear",
-                    message: "Tasks due today and overdue items will appear here.",
-                    actionTitle: "New Task",
-                    action: onQuickAdd
-                )
-            } else {
-                EmptyStateView(
-                    systemImage: AppSection.today.systemImage,
-                    title: taskCount == 1 ? "1 task due today" : "\(taskCount) tasks due today",
-                    message: "Your Today workspace is coming next. Added tasks are saved and counted live.",
-                    actionTitle: "New Task",
-                    action: onQuickAdd
-                )
-            }
-        }
-    }
-
-    private static func formattedTodayDate() -> String {
-        Date().formatted(.dateTime.weekday(.wide).month(.wide).day())
-    }
-}
-
 struct CalendarPlaceholderView: View {
     var body: some View {
         SectionPlaceholderContainer {

@@ -4,6 +4,8 @@ struct TaskRowView: View {
     let task: TaskItem
     let isSelected: Bool
     var referenceDate: Date = Date()
+    var calendar: Calendar = .current
+    var locale: Locale = .autoupdatingCurrent
     let onSelect: () -> Void
     let onToggleCompletion: () -> Void
     let onSetStatus: (TaskStatus) -> Void
@@ -36,7 +38,9 @@ struct TaskRowView: View {
                         DueDatePill(
                             date: dueAt,
                             isCompleted: isDone,
-                            relativeTo: referenceDate
+                            relativeTo: referenceDate,
+                            calendar: calendar,
+                            locale: locale
                         )
                     }
                 }
